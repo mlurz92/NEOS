@@ -13,14 +13,15 @@ static class Research
         var consents = s["Gespräch"].ToDictionary(x => x.V("terminId"));
         foreach (var t in s["Termin"])
         {
-            var f = cases[t.V("fallId")]; var p = patients[f.V("patientId")]; yield return Merge(t,f,p,consents.GetValueOrDefault(t.Id));
+            var f = cases[t.V("fallId")]; var p = patients[f.V("patientId")]; yield return Merge(t, f, p, consents.GetValueOrDefault(t.Id));
         }
     }
-    public static Row Merge(Row t,Row f,Row p,Row consent){
-        var r=new Row(t);
-        foreach(var a in f.Concat(p))if(a.Key!="id")r[a.Key]=a.Value;
-        r["Alter"]=Age(r.V("Geburt"),r.V("Datum"));
-        r["Aufklärung"]=consent?.V("Status")??"Fehlt";return r;
+    public static Row Merge(Row t, Row f, Row p, Row consent)
+    {
+        var r = new Row(t);
+        foreach (var a in f.Concat(p)) if (a.Key != "id") r[a.Key] = a.Value;
+        r["Alter"] = Age(r.V("Geburt"), r.V("Datum"));
+        r["Aufklärung"] = consent?.V("Status") ?? "Fehlt"; return r;
     }
     public static bool Match(Row r, string term)
     {
@@ -41,10 +42,10 @@ static class Research
     }
     public static bool Fits(Row r, IEnumerable<Row> children, string filter)
     {
-        if(string.IsNullOrWhiteSpace(filter))return true;return filter.Split('|',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Any(group =>
+        if (string.IsNullOrWhiteSpace(filter)) return true; return filter.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(group =>
         {
             var terms = group.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if(terms.Length==0)return false;foreach (var type in new[] { "Device", "Team", "Wert" })
+            if (terms.Length == 0) return false; foreach (var type in new[] { "Device", "Team", "Wert" })
             {
                 var fields = terms.Where(x => x.StartsWith(type + ".", StringComparison.OrdinalIgnoreCase)).Select(x => x[(type.Length + 1)..]).ToArray();
                 if (fields.Length > 0 && !children.Any(c => c.V("_type") == type && fields.All(f => Match(c, f)))) return false;

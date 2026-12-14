@@ -1,101 +1,105 @@
 using static Research;
 SQLitePCL.Batteries_V2.Init();
-string key=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-string dir=Directory.CreateTempSubdirectory().FullName;
-using var db=new Store(Path.Combine(dir,"test.db"),key);
-Reply Run(Request q,string role="Admin")=>db.Run(q,"Test",role);
-void Check(bool ok){if(!ok)throw new Exception("Test fehlgeschlagen");}
-void Reject(Action a){try{a();}catch{return;}throw new Exception("Aktion akzeptiert");}
-var v=Run(new(-1)).Revision;
-Check(Run(new(-1)).Data["Stamm"].Count(x=>x.V("Gruppe")=="Vorlage")==15);
-var demo=Demo(new DateTime(2026,12,14));
-Reject(()=>Run(new(v,demo,"write"),"Lesen"));
-Run(new(v,demo,"write"));
-Reject(()=>Run(new(v,demo,"write")));
-var s=Run(new(-1));var data=s.Data;var rows=Join(data).ToList();
-Check(rows.Count==12&&rows[0].V("Alter")=="83"&&Age("15.12.1943","14.12.2026")=="82");
-Check(rows.Count(x=>Fits(x,Children(data,x.Id),"Alter>=60;Device.Produkt:Demo;Status=Erledigt"))==1);
-Check(!Fits(rows[0],Children(data,rows[0].Id),"Device.Produkt=Demo 2;Device.Anzahl=2"));
-Reject(()=>Run(new(s.Revision,new(){new("Aufgabe",null,new()),new("Patient",data["Patient"][0],null)},"write")));
-Check(Run(new(-1)).Data["Aufgabe"].Count==0);
-Run(new(-1,null,"backup"));
-using var copy=new Store(Directory.GetFiles(dir,"*.db",SearchOption.AllDirectories).Single(x=>x.Contains("Sicherungen")),key);
-Check(copy.Run(new(-1),"Test","Admin").Data["Termin"].Count==12);
+string key = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+string dir = Directory.CreateTempSubdirectory().FullName;
+using var db = new Store(Path.Combine(dir, "test.db"), key);
+Reply Run(Request q, string role = "Admin") => db.Run(q, "Test", role);
+void Check(bool ok) { if (!ok) throw new Exception("Test fehlgeschlagen"); }
+void Reject(Action a) { try { a(); } catch { return; } throw new Exception("Aktion akzeptiert"); }
+var v = Run(new(-1)).Revision;
+Check(Run(new(-1)).Data["Stamm"].Count(x => x.V("Gruppe") == "Vorlage") == 15);
+var demo = Demo(new DateTime(2026, 12, 14));
+Reject(() => Run(new(v, demo, "write"), "Lesen"));
+Run(new(v, demo, "write"));
+Reject(() => Run(new(v, demo, "write")));
+var s = Run(new(-1)); var data = s.Data; var rows = Join(data).ToList();
+Check(rows.Count == 12 && rows[0].V("Alter") == "83" && Age("15.12.1943", "14.12.2026") == "82");
+Check(rows.Count(x => Fits(x, Children(data, x.Id), "Alter>=60;Device.Produkt:Demo;Status=Erledigt")) == 1);
+Check(!Fits(rows[0], Children(data, rows[0].Id), "Device.Produkt=Demo 2;Device.Anzahl=2"));
+Reject(() => Run(new(s.Revision, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Rollback")), new("Patient", data["Patient"][0], null) }, "write")));
+Check(Run(new(-1)).Data["Aufgabe"].Count == 0);
+Run(new(-1, null, "backup"));
+using var copy = new Store(Directory.GetFiles(dir, "*.db", SearchOption.AllDirectories).Single(x => x.Contains("Sicherungen")), key);
+Check(copy.Run(new(-1), "Test", "Admin").Data["Termin"].Count == 12);
 Console.WriteLine("OK: Relationen, Alter, Filter, Leserecht, Versionskonflikt, Rollback, Backup und Wiederöffnung");
-var encoded=System.Text.Json.JsonSerializer.Serialize(s);
-Check(System.Text.Json.JsonSerializer.Deserialize<Reply>(encoded).Data["Patient"].Count==12);
-var patient=data["Patient"][0];var update=new Row(patient){["Patient"]="Test ' & <1>"};
-var ops=new List<Change>{new("Patient",patient,update)};
-var v2=Run(new(-1)).Revision;
-Reject(()=>Run(new(v2,new(){new("Stamm",null,new())},"write"),"Arzt"));
-Run(new(v2,ops,"write"),"Arzt");
-Check(Join(Run(new(-1)).Data).First().V("Patient")==update.V("Patient"));
-Excel.Write("test.xlsx",new(){new[]{"Titel","B"},new[]{"A & <B>","=1+2"}});
+var encoded = System.Text.Json.JsonSerializer.Serialize(s);
+Check(System.Text.Json.JsonSerializer.Deserialize<Reply>(encoded).Data["Patient"].Count == 12);
+var patient = data["Patient"][0]; var update = new Row(patient) { ["Patient"] = "Test ' & <1>" };
+var ops = new List<Change> { new("Patient", patient, update) };
+var v2 = Run(new(-1)).Revision;
+Reject(() => Run(new(v2, new() { new("Stamm", null, new()) }, "write"), "Arzt"));
+Run(new(v2, ops, "write"), "Arzt");
+Check(Join(Run(new(-1)).Data).First().V("Patient") == update.V("Patient"));
+Excel.Write("test.xlsx", new() { new[] { "Titel", "B" }, new[] { "A & <B>", "=1+2" } });
 Check(Excel.Quote(" =A1").StartsWith("\"'"));
 Console.WriteLine("OK: JSON, Rollen, aktualisierte Patientendaten, CSV-Schutz");
-string path=Path.Combine(dir,"test.db");
-Reject(()=>{using var wrong=new Store(path,new string('X',64));});
-foreach(var file in Directory.GetFiles(dir,"*.db",SearchOption.AllDirectories)){
- using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);var bytes=new byte[stream.Length];stream.ReadExactly(bytes);var raw=System.Text.Encoding.Latin1.GetString(bytes);
- Check(!raw.StartsWith("SQLite format 3")&&!raw.Contains("Testperson")&&!raw.Contains("DEMO-"));
+string path = Path.Combine(dir, "test.db");
+Reject(() => { using var wrong = new Store(path, new string('X', 64)); });
+foreach (var file in Directory.GetFiles(dir, "*.db", SearchOption.AllDirectories))
+{
+    using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); var bytes = new byte[stream.Length]; stream.ReadExactly(bytes); var raw = System.Text.Encoding.Latin1.GetString(bytes);
+    Check(!raw.StartsWith("SQLite format 3") && !raw.Contains("Testperson") && !raw.Contains("DEMO-"));
 }
 Console.WriteLine("OK: Schlüsselprüfung und verschlüsselte Hauptdatei/Sicherung");
-var restricted=Run(new(-1),"Planung");
-Check(new[]{"Protokoll","Zugriff","Device","Wert","Team","Abfrage"}.All(k=>restricted.Data[k].Count==0));
+var restricted = Run(new(-1), "Planung");
+Check(new[] { "Protokoll", "Zugriff", "Device", "Wert", "Team", "Abfrage" }.All(k => restricted.Data[k].Count == 0));
 Check(!restricted.Data["Fall"][0].ContainsKey("Diagnose"));
-var limited=restricted.Data["Fall"][0];
-var result=Run(new(restricted.Revision,new(){new("Fall",limited,new Row(limited){["Station"]="Test"})},"write"),"Planung");
-Check(!result.Updates.Single().Value.ContainsKey("Diagnose")&&Run(new(-1)).Data["Fall"][0].V("Diagnose")=="Fiktiver Fall");
-var snapshot=Run(new(-1));var v3=snapshot.Revision;
-var entry=snapshot.Data["Termin"][0];
-void Invalid(string table,Row old,Row next,string role="Admin")=>Reject(()=>Run(new(v3,new(){new(table,old,next)},"write"),role));
-Invalid("Termin",entry,new Row(entry){["fallId"]="2"});
-Invalid("Termin",entry,new Row(entry){["Zeit"]="25:90"});
-Invalid("Termin",entry,new Row(entry){["Status"]=""});
-Invalid("Termin",entry,new Row(entry){["Ergebnis"]="Test"},"Planung");
-Invalid("Patient",patient,new Row(patient){["PID"]="FREMDE-PID"});
-Invalid("Patient",null,Row.Of("Patient PID","Doppelt"," demo-0 "));
-Invalid("Device",null,Row.Of("Produkt Anzahl terminId","Demo","1","999999"));
-Invalid("Patient",null,Row.Of("Patient Geburt","Test","31.02.2020"));
-Invalid("Protokoll",snapshot.Data["Protokoll"][0],null);
-Invalid("Termin",entry,null);
-Reject(()=>Run(new(v3,null,"export"),"Planung"));
-Check(Run(new(-1)).Revision==v3);
+var limited = restricted.Data["Fall"][0];
+var result = Run(new(restricted.Revision, new() { new("Fall", limited, new Row(limited) { ["Station"] = "Test" }) }, "write"), "Planung");
+Check(!result.Updates.Single().Value.ContainsKey("Diagnose") && Run(new(-1)).Data["Fall"][0].V("Diagnose") == "Fiktiver Fall");
+var snapshot = Run(new(-1)); var v3 = snapshot.Revision;
+var entry = snapshot.Data["Termin"][0];
+void Invalid(string table, Row old, Row next, string role = "Admin") => Reject(() => Run(new(v3, new() { new(table, old, next) }, "write"), role));
+Invalid("Termin", entry, new Row(entry) { ["fallId"] = "2" });
+Invalid("Termin", entry, new Row(entry) { ["Zeit"] = "25:90" });
+Invalid("Termin", entry, new Row(entry) { ["Status"] = "" });
+Invalid("Termin", entry, new Row(entry) { ["Ergebnis"] = "Test" }, "Planung");
+Invalid("Patient", patient, new Row(patient) { ["PID"] = "FREMDE-PID" });
+Invalid("Patient", null, Row.Of("Patient PID", "Doppelt", " demo-0 "));
+Invalid("Device", null, Row.Of("Produkt Anzahl terminId", "Demo", "1", "999999"));
+Invalid("Patient", null, Row.Of("Patient Geburt", "Test", "31.02.2020"));
+Invalid("Protokoll", snapshot.Data["Protokoll"][0], null);
+Invalid("Termin", entry, null);
+Reject(() => Run(new(v3, null, "export"), "Planung"));
+Check(Run(new(-1)).Revision == v3);
 Console.WriteLine("OK: Rollenfilter, Erhalt geschützter Felder, Fremdschlüssel, Kennungen, Pflichtfelder, Datum und Zeit");
-var racing=Enumerable.Range(1,8).Select(i=>Task.Run(()=>{
-try{return Run(new(v3,new(){new("Aufgabe",null,Row.Of("Aufgabe","Test "+i))},"write"));}catch(Exception e)when(e.Message.Contains("Zwischenzeitliche")){return null;}
+var racing = Enumerable.Range(1, 8).Select(i => Task.Run(() =>
+{
+    try { return Run(new(v3, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Test " + i)) }, "write")); } catch (Exception e) when (e.Message.Contains("Zwischenzeitliche")) { return null; }
 })).ToArray();
 Task.WaitAll(racing);
-Check(racing.Count(t=>t.Result!=null)==1);
-var view=Join(snapshot.Data).ToList();
-Schedule.Apply(snapshot.Data,view,racing.Single(t=>t.Result!=null).Result.Updates);
-Check(snapshot.Data["Aufgabe"].Count==1);
-var u=Run(new(Run(new(-1)).Revision,new(){new("Termin",entry,new Row(entry){["Zeit"]="22:15"})},"write"));
-Schedule.Apply(snapshot.Data,view,u.Updates);
-Check(view.Single(r=>r.Id==entry.Id).V("Zeit")=="22:15");
+Check(racing.Count(t => t.Result != null) == 1);
+var view = Join(snapshot.Data).ToList();
+Schedule.Apply(snapshot.Data, view, racing.Single(t => t.Result != null).Result.Updates);
+Check(snapshot.Data["Aufgabe"].Count == 1);
+var u = Run(new(Run(new(-1)).Revision, new() { new("Termin", entry, new Row(entry) { ["Zeit"] = "22:15" }) }, "write"));
+Schedule.Apply(snapshot.Data, view, u.Updates);
+Check(view.Single(r => r.Id == entry.Id).V("Zeit") == "22:15");
 Console.WriteLine("OK: 8 konkurrierende Schreibversuche, exakt 1 Commit, 7 Versionskonflikte, Delta übernommen");
-Row Slot(string id,string d,string t,string room)=>Row.Of("id Datum Zeit Bereich Minuten",id,d,t,room,"60");
-var slots=new[]{Slot("1","01.04.2026","23:40","DSA"),Slot("2","02.04.2026","00:20","CT"),Slot("3","02.04.2026","01:20","CT")};
-Schedule.Mark(slots,new[]{Row.Of("terminId Mitarbeiter","1","A"),Row.Of("terminId Mitarbeiter","2","A")});
-Check(slots[0].V("Konflikt")!=""&&slots[1].V("Konflikt")!=""&&slots[2].V("Konflikt")=="");
-slots[1]["Status"]="Abgesagt";Schedule.Mark(slots,Array.Empty<Row>());Check(slots.All(r=>r.V("Konflikt")==""));
+Row Slot(string id, string d, string t, string room) => Row.Of("id Datum Zeit Bereich Minuten", id, d, t, room, "60");
+var slots = new[] { Slot("1", "01.04.2026", "23:40", "DSA"), Slot("2", "02.04.2026", "00:20", "CT"), Slot("3", "02.04.2026", "01:20", "CT") };
+Schedule.Mark(slots, new[] { Row.Of("terminId Mitarbeiter", "1", "A"), Row.Of("terminId Mitarbeiter", "2", "A") });
+Check(slots[0].V("Konflikt") != "" && slots[1].V("Konflikt") != "" && slots[2].V("Konflikt") == "");
+slots[1]["Status"] = "Abgesagt"; Schedule.Mark(slots, Array.Empty<Row>()); Check(slots.All(r => r.V("Konflikt") == ""));
 Console.WriteLine("OK: Tageswechsel, Teamüberschneidung, direkt anschließende Termine und Absage");
-var clock=System.Diagnostics.Stopwatch.StartNew();
-var many=Enumerable.Range(0,10000).Select(i=>Slot(i.ToString(),Day(new DateTime(2026,1,1).AddDays(i/24)),(i%24).ToString("00")+":00","DSA")).ToList();
-clock.Restart();Schedule.Mark(many,Array.Empty<Row>());clock.Stop();Check(many.All(r=>r.V("Konflikt")==""));
+var clock = System.Diagnostics.Stopwatch.StartNew();
+var many = Enumerable.Range(0, 10000).Select(i => Slot(i.ToString(), Day(new DateTime(2026, 1, 1).AddDays(i / 24)), (i % 24).ToString("00") + ":00", "DSA")).ToList();
+clock.Restart(); Schedule.Mark(many, Array.Empty<Row>()); clock.Stop(); Check(many.All(r => r.V("Konflikt") == ""));
 Console.WriteLine($"Konfliktprüfung 10000 Termine: {clock.Elapsed.TotalMilliseconds:F1} ms");
-for(int batch=0;batch<10;batch++){
- var more=many.Skip(batch*100).Take(100).Select(x=>new Change("Termin",null,new Row(x){["Status"]="Geplant",["Art"]="Diagnostik",["fallId"]="1"})).ToList();
- u=Run(new(u.Revision,more,"write"));
+for (int batch = 0; batch < 10; batch++)
+{
+    var more = many.Skip(batch * 100).Take(100).Select(x => new Change("Termin", null, new Row(x) { ["Status"] = "Geplant", ["Art"] = "Diagnostik", ["fallId"] = "1" })).ToList();
+    u = Run(new(u.Revision, more, "write"));
 }
-var opts=new System.Text.Json.JsonSerializerOptions();
-long Bytes(Reply x)=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(x,opts).Length;
-var big=Run(new(-1));long size=Bytes(big);var cached=Join(big.Data).ToList();
-var ms=new List<double>();var full=new List<double>();long delta=0;
-for(int i=0;i<20;i++){
- clock.Restart();var got=Run(new(-1));Bytes(got);full.Add(clock.Elapsed.TotalMilliseconds);
- clock.Restart();var wr=Run(new(got.Revision,new(){new("Termin",entry,new Row(entry){["Zeit"]=$"08:{i:00}"})},"write"));
- Schedule.Apply(big.Data,cached,wr.Updates);delta=Bytes(wr);ms.Add(clock.Elapsed.TotalMilliseconds);
+var opts = new System.Text.Json.JsonSerializerOptions();
+long Bytes(Reply x) => System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(x, opts).Length;
+var big = Run(new(-1)); long size = Bytes(big); var cached = Join(big.Data).ToList();
+var ms = new List<double>(); var full = new List<double>(); long delta = 0;
+for (int i = 0; i < 20; i++)
+{
+    clock.Restart(); var got = Run(new(-1)); Bytes(got); full.Add(clock.Elapsed.TotalMilliseconds);
+    clock.Restart(); var wr = Run(new(got.Revision, new() { new("Termin", entry, new Row(entry) { ["Zeit"] = $"08:{i:00}" }) }, "write"));
+    Schedule.Apply(big.Data, cached, wr.Updates); delta = Bytes(wr); ms.Add(clock.Elapsed.TotalMilliseconds);
 }
-Check(delta*100<size&&cached.Single(x=>x.Id==entry.Id).V("Zeit")=="08:19");
+Check(delta * 100 < size && cached.Single(x => x.Id == entry.Id).V("Zeit") == "08:19");
 Console.WriteLine($"1012 Termine, 20 Wiederholungen: volle Antwort {size} B, Median {full.Order().ElementAt(10):F2} ms | Speichern mit Delta {delta} B, Median {ms.Order().ElementAt(10):F2} ms");

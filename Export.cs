@@ -7,7 +7,7 @@ partial class MainWindow
     void ExportMenu()
     {
         var menu = new ContextMenuStrip();
-        if(Program.Local)foreach (string mode in new[] { "Excel", "CSV", "Druckvorschau / PDF" }) menu.Items.Add(mode, null, (s, e) => Output(mode, false));
+        if (Program.Local) foreach (string mode in new[] { "Excel", "CSV", "Druckvorschau / PDF" }) menu.Items.Add(mode, null, (s, e) => Output(mode, false));
         if (page == 9) menu.Items.Add("Pseudonymisierte Kohorte · Excel", null, (s, e) => Output("Excel", true));
         menu.Show(Cursor.Position);
     }
@@ -32,7 +32,7 @@ partial class MainWindow
                 rows.Add(l.Cells.Cast<DataGridViewCell>().Select(c => c.Value?.ToString() ?? "").ToArray());
             }
         }
-        revision=Program.Call(new(revision, null, "export")).Revision;
+        revision = Program.Call(new(revision, null, "export")).Revision;
         if (mode == "Druckvorschau / PDF") { PrintRows(rows); return; }
         using var dialog = new SaveFileDialog { FileName = "NEOS_" + (pseudo ? "Kohorte" : titles[page]), Filter = mode == "Excel" ? "Excel|*.xlsx" : "CSV|*.csv" };
         if (dialog.ShowDialog() != DialogResult.OK) return;

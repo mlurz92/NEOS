@@ -19,7 +19,7 @@ partial class MainWindow
         if (role == "Admin")
         {
             Tab(tabs, "Protokoll", Grid("UTC Benutzer Tabelle Schlüssel Vorher Nachher", state["Protokoll"].Where(FitsFilter)));
-            Tab(tabs,"Zugriffe",Grid("UTC Benutzer Rolle Vorgang Stand",state["Zugriff"].Where(FitsFilter)));Tool("Sicherung", () => { Program.Call(new(-1, null, "backup")); Reload(); Render(); Status("Sicherung erstellt und geprüft."); }, true);
+            Tab(tabs, "Zugriffe", Grid("UTC Benutzer Rolle Vorgang Stand", state["Zugriff"].Where(FitsFilter))); Tool("Sicherung", () => { Program.Call(new(-1, null, "backup")); Reload(); Render(); Status("Sicherung erstellt und geprüft."); }, true);
             if (Program.Local && visits.Count == 0) Tool("Testdaten", Seed);
         }
         Status("Farbe als sechsstelliger HEX-Wert ohne #     ·     Inaktiv = Ja zum Ausblenden     ·     Änderungen gelten beim nächsten Laden");
@@ -64,6 +64,7 @@ partial class MainWindow
             strip.ColumnStyles.Add(new(SizeType.Percent, 20)); var l = LabelOf(t, 0, 0, 140, 60, navy, 11, true); l.Dock = DockStyle.Fill; l.BackColor = Color.White; l.TextAlign = ContentAlignment.MiddleCenter; l.Margin = new(P(4), P(8), P(4), P(8)); strip.Controls.Add(l);
         }
         body.Controls.Add(strip);
+        var charts = Charts(list, dev); body.Controls.Add(charts); Tool("Diagramme", () => charts.Visible = !charts.Visible);
         Status("Alle Zeiträume   ·   UND mit ;    ODER mit |    Beispiel   Alter>=60; Device.Produkt:Demo    ·   Rechtsklick zum Laden gespeicherter Abfragen");
     }
 }

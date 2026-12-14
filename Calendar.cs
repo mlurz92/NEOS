@@ -13,14 +13,14 @@ partial class MainWindow
         var data = visits.Where(FitsFilter).ToLookup(r => r.V("Datum"));
         var g = Grid("KW Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag", Array.Empty<Row>());
         g.Columns[0].MinimumWidth = P(45); g.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.None; g.Columns[0].Width = P(46);
-        foreach(DataGridViewColumn col in g.Columns){ col.SortMode=DataGridViewColumnSortMode.NotSortable;if(col.Index>0)col.MinimumWidth=P(78);}
+        foreach (DataGridViewColumn col in g.Columns) { col.SortMode = DataGridViewColumnSortMode.NotSortable; if (col.Index > 0) col.MinimumWidth = P(78); }
         for (var d = start; d < first.AddMonths(1); d = d.AddDays(7))
         {
             var line = g.Rows[g.Rows.Add()]; line.MinimumHeight = P(99); line.Cells[0].Value = ISOWeek.GetWeekOfYear(d);
             for (int j = 0; j < 7; j++)
             {
                 var t = d.AddDays(j); var cell = line.Cells[j + 1]; var list = data[Day(t)].ToList(); string holiday = Holiday(t); cell.Tag = t;
-                cell.ToolTipText=string.Join("\n",list.Select(x=>x.V("Zeit")+" "+x.V("Untersuchung")+" · "+x.V("Bereich")));cell.Value = t.ToString("dd.MM.") + "   " + (list.Count > 0 ? "· " + list.Count : "") + " " + holiday + "\n" + string.Join("\n", list.Take(2).Select(x => x.V("Zeit") + " " + x.V("Bereich")))+(list.Count>2?"\n+ "+(list.Count-2)+" weitere":"");
+                cell.ToolTipText = string.Join("\n", list.Select(x => x.V("Zeit") + " " + x.V("Untersuchung") + " · " + x.V("Bereich"))); cell.Value = t.ToString("dd.MM.") + "   " + (list.Count > 0 ? "· " + list.Count : "") + " " + holiday + "\n" + string.Join("\n", list.Take(2).Select(x => x.V("Zeit") + " " + x.V("Bereich"))) + (list.Count > 2 ? "\n+ " + (list.Count - 2) + " weitere" : "");
                 cell.Style.Alignment = DataGridViewContentAlignment.TopLeft; cell.Style.BackColor = t == day ? C("c7e9ff") : holiday != "" ? C("ffe2e6") : j > 4 || t.Month != day.Month ? C("eef2f6") : Color.White;
             }
         }
@@ -73,7 +73,7 @@ partial class MainWindow
                 var src = source.AddDays(i); if (duty && src.Month != source.Month) break;
                 foreach (var x in state["Plan"].Where(x => x.V("Typ") == type && x.V("Datum") == Day(src)))
                 {
-                    var old = plan.FirstOrDefault(z => z.V("Zeile") == x.V("Zeile") && z.V("Datum") == Day(dates[i]));
+                    var old = state["Plan"].Where(z => z.V("Typ") == type).FirstOrDefault(z => z.V("Zeile") == x.V("Zeile") && z.V("Datum") == Day(dates[i]));
                     changes.Add(new("Plan", old, new Row(x) { ["Datum"] = Day(dates[i]) }));
                 }
             }
@@ -85,7 +85,8 @@ partial class MainWindow
             Tool(duty ? "Vormonat kopieren" : "Vorwoche kopieren", () => Copy(duty ? start.AddMonths(-1) : start.AddDays(-7)));
             if (!duty) Tool("Woche wählen …", () => { using var f = Dialog("Quellwoche auswählen"); var cal = new MonthCalendar(); f.ClientSize = cal.Size; f.Controls.Add(cal); cal.DateSelected += (s, e) => { f.Close(); Copy(e.Start.AddDays(-((int)e.Start.DayOfWeek + 6) % 7)); }; f.ShowDialog(this); });
         }
-        Tool(duty ? "Diensttypen" : "Vorlage", () => { Go(10); if (body.Controls.OfType<TabControl>().FirstOrDefault() is TabControl tabs) tabs.SelectedIndex = duty ? 10 : 11; });
+        if (!duty && role != "Lesen") Tool("Wochenmuster ▾", () => Templates(g, start));
+        Tool(duty ? "Diensttypen" : "Zeilen und Farben", () => { Go(10); if (body.Controls.OfType<TabControl>().FirstOrDefault() is TabControl tabs) tabs.SelectedIndex = duty ? 10 : 11; });
         body.Controls.Add(Card(duty ? "Dienstplanung    /    " + day.ToString("MMMM yyyy") : "Wochenplan    /    KW " + ISOWeek.GetWeekOfYear(day) + "     ·     " + Day(start) + " – " + Day(start.AddDays(4)), g));
         Status(duty ? "Dienstkürzel direkt eintragen   ·   " + string.Join(" / ", Names("Dienst")) : "Vorlage und Farben über Einstellungen → Stammgruppe Vorlage");
     }

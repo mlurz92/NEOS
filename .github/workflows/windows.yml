@@ -22,6 +22,9 @@ jobs:
           $p = Start-Process ./out/NEOS.exe -ArgumentList '--smoke' -PassThru -Wait
           if ($p.ExitCode -ne 0 -or !(Test-Path ./out/smoke.ok)) { Get-Content out/smoke-failure.txt,out/NEOS.log -ErrorAction SilentlyContinue; exit 1 }
           Get-Content out/smoke.ok
+          $p = Start-Process ./out/NEOS.exe -ArgumentList "--verify-restart" -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path ./out/restart.ok)) { Get-Content out/smoke-failure.txt,out/NEOS.log -ErrorAction SilentlyContinue; exit 1 }
+          Get-Content out/restart.ok
       - uses: actions/upload-artifact@v4
         with:
           name: Ansichten

@@ -8,9 +8,9 @@ class Band : Panel
     {
         if (Width < 1 || Height < 1) return;
         using var brush = new LinearGradientBrush(ClientRectangle, From, To, 0f);
-        if(Art!=null)brush.InterpolationColors=new ColorBlend{Colors=new[]{Color.White,Color.FromArgb(197,227,247),Color.FromArgb(29,126,185),Color.FromArgb(0,71,128),To},Positions=new[]{0f,Math.Min(0.55f,505f/Width),0.60f,0.72f,1f}};
+        if (Art != null) brush.InterpolationColors = new ColorBlend { Colors = new[] { Color.White, Color.FromArgb(197, 227, 247), Color.FromArgb(29, 126, 185), Color.FromArgb(0, 71, 128), To }, Positions = new[] { 0f, Math.Min(0.55f, 505f / Width), 0.60f, 0.72f, 1f } };
         e.Graphics.FillRectangle(brush, ClientRectangle);
-        if (Art != null) { int w = Height * 4; e.Graphics.DrawImage(Art, Math.Max((int)(Height*6.15),Width / 2-w/2), -Height / 3, w, w * 3 / 4); }
+        if (Art != null) { int w = Height * 4; e.Graphics.DrawImage(Art, Math.Max((int)(Height * 6.15), Width / 2 - w / 2), -Height / 3, w, w * 3 / 4); }
     }
 }
 partial class MainWindow : Form
@@ -57,38 +57,45 @@ partial class MainWindow : Form
             int index = i; var b = nav[i] = ButtonOf("        " + titles[i], () => Go(index)); b.AutoSize = false; b.Bounds = new(0, P(8 + i * 41), P(177), P(41)); b.FlatAppearance.BorderSize = 0; b.TextAlign = ContentAlignment.MiddleLeft; b.ForeColor = Color.White; b.Font = F(10);
             var glyph = LabelOf(icons[i], 14, 0, 26, 41, Color.White); glyph.Font = new Font("Segoe MDL2 Assets", 13); glyph.Click += (s, e) => b.PerformClick(); b.Controls.Add(glyph); side.Controls.Add(b);
         }
-        var picture=new PictureBox{Image=Art("sidebar"),SizeMode=PictureBoxSizeMode.Zoom};
-        side.Width=P(177);side.Controls.Add(picture);
-        side.Resize+=(s,e)=>{int size=Math.Min(P(160),Math.Max(0,side.Height-P(479)));picture.Visible=size>P(60);picture.Bounds=new((side.Width-size)/2,P(470),size,size);};
+        var picture = new PictureBox { Image = Art("sidebar"), SizeMode = PictureBoxSizeMode.Zoom };
+        side.Width = P(177); side.Controls.Add(picture);
+        side.Resize += (s, e) => { int size = Math.Min(P(160), Math.Max(0, side.Height - P(479))); picture.Visible = size > P(60); picture.Bounds = new((side.Width - size) / 2, P(470), size, size); };
         surface.Padding = new(P(12), P(9), P(12), 0); bar.Padding = new(P(5)); foot.Height = P(29); body.Padding = new(0, P(10), 0, 0);
         surface.Controls.AddRange(new Control[] { body, bar, foot }); Controls.AddRange(new Control[] { surface, side, top });
         Reload(); Go(0);
-        timer.Tick += async (s,e)=>{
-            if(Program.Local || !CanPoll())return;
-            timer.Stop();long before=revision;
-            try{
-                var result=await Task.Run(()=>Program.Call(new(before)));
-                if(!IsDisposed&&revision==before&&CanPoll()&&result.Data!=null){Install(result);Render();}
-            }catch(Exception ex){if(!IsDisposed)foot.Text="Verbindung prüfen · Änderungen vor erneutem Speichern abgleichen";Program.Log(ex);}
-            finally{if(!IsDisposed)timer.Start();}
-        };timer.Start();
-        FormClosed+=(s,e)=>timer.Dispose();
+        timer.Tick += async (s, e) =>
+        {
+            if (Program.Local || !CanPoll()) return;
+            timer.Stop(); long before = revision;
+            try
+            {
+                var result = await Task.Run(() => Program.Call(new(before)));
+                if (!IsDisposed && revision == before && CanPoll() && result.Data != null) { Install(result); Render(); }
+            }
+            catch (Exception ex) { if (!IsDisposed) foot.Text = "Verbindung prüfen · Änderungen vor erneutem Speichern abgleichen"; Program.Log(ex); }
+            finally { if (!IsDisposed) timer.Start(); }
+        }; timer.Start();
+        FormClosed += (s, e) => timer.Dispose();
     }
-    bool CanPoll()=>!IsDisposed&&OwnedForms.Length==0&&!grids.Any(g=>!g.IsDisposed&&g.IsCurrentCellDirty)&&search?.Focused!=true&&ContainsFocus;
-    void Install(Reply res){
-        state=res.Data;role=res.Role;revision=res.Revision;visits=Join(state).OrderBy(r=>Date(r.V("Datum"))).ThenBy(r=>r.V("Zeit")).ToList();
-        nav[9].Enabled=!Policy.Limited(role);
-        if(page==9&&!nav[9].Enabled)page=0;
+    bool CanPoll() => !IsDisposed && OwnedForms.Length == 0 && !grids.Any(g => !g.IsDisposed && g.IsCurrentCellDirty) && search?.Focused != true && ContainsFocus;
+    void Install(Reply res)
+    {
+        state = res.Data; role = res.Role; revision = res.Revision; visits = Join(state).OrderBy(r => Date(r.V("Datum"))).ThenBy(r => r.V("Zeit")).ToList();
+        nav[9].Enabled = !Policy.Limited(role);
+        if (page == 9 && !nav[9].Enabled) page = 0;
     }
-    void Reload()=>Install(Program.Call(new(-1)));
+    void Reload() => Install(Program.Call(new(-1)));
     void Status(string text = "") { foot.Text = $"  TESTVERSION   •   Nur fiktive Daten     |     {role}    ·    Stand {revision}     |     " + text; }
     bool Save(List<Change> changes, out string[] ids)
     {
         ids = null;
-        try { var r = Program.Call(new(revision, changes, "write")); ids = r.Ids;
-        if(r.Role!=role || r.Updates==null){Reload();BeginInvoke(Render);return false;}
-        Schedule.Apply(state,visits,r.Updates);revision=r.Revision;
-        Status("Gespeichert   ·   " + DateTime.Now.ToString("T")); return true; }
+        try
+        {
+            var r = Program.Call(new(revision, changes, "write")); ids = r.Ids;
+            if (r.Role != role || r.Updates == null) { Reload(); BeginInvoke(Render); return false; }
+            Schedule.Apply(state, visits, r.Updates); revision = r.Revision;
+            Status("Gespeichert   ·   " + DateTime.Now.ToString("T")); return true;
+        }
         catch (Exception e) { Status("Speicherstand unklar · Neu laden"); Program.Error(new Exception("Speicherung nicht bestätigt. Bitte neu laden.\n" + e.Message)); return false; }
     }
     bool Write(params Change[] changes) => Save(changes.ToList(), out _);
@@ -117,7 +124,7 @@ partial class MainWindow : Form
                 search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Apply(); } }; bar.Controls.Add(search); Tool("Filtern", Apply, true); Tool("×", () => { filter = ""; Render(); });
             }
             if (page is 0 or 1 or 2 or 3 or 5 or 9) Tool("Felder …", FilterDialog); Tool("Neu laden", () => { Reload(); Render(); });
-            if (role is "Arzt" or "Admin" && (Program.Local||page==9)) Tool("Ausgabe ▾", ExportMenu);
+            if (role is "Arzt" or "Admin" && (Program.Local || page == 9)) Tool("Ausgabe ▾", ExportMenu);
             Status("Tabellen direkt bearbeiten   ·   Rechtsklick für Aktionen");
             switch (page)
             {
@@ -144,30 +151,36 @@ partial class MainWindow : Form
     }
     public void Smoke()
     {
-        try {
-            WindowState=FormWindowState.Normal;Size=new Size(1580,940);
-            void Require(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);}
-            Require(visits.Count==0 && Names("Vorlage").Length==15 && Names("Bereich").Length==3,"Stammdaten");
-            Require(Write(Demo(day).ToArray()),"Testdaten");
-            for(int i=0;i<11;i++){
-                Go(i);Refresh();
-                Require(grids.Count>0,"Leere Ansicht "+i);
-                if(i==0)Require(grids.Count==4 && grids[0].RowCount==5,"Übersicht");
-                if(i==1)Require(grids[0].RowCount==13,"Tagesplanung");
-                if(i==3)Require(grids[0].RowCount==5,"Interventionen");
-                if(i==5)Require(grids[0].RowCount==4,"Aufklärungen");
-                if(i==6||i==7){
-                    var g=grids[0];Require(g.RowCount==(i==6?15:3),"Matrix "+i);
-                    g.EndEdit();g[i==6?1:2,0].Value=i==6?"Dr. Demo A":"BD";
-                    Reload();Require(state["Plan"].Any(x=>x.V("Typ")==(i==6?"Woche":"Dienst")),"Speicherung "+i);
+        try
+        {
+            WindowState = FormWindowState.Normal; MinimumSize = new Size(1580, 940); Size = MinimumSize;
+            void Require(bool ok, string msg) { if (!ok) throw new InvalidOperationException(msg); }
+            Require(visits.Count == 0 && Names("Vorlage").Length == 15 && Names("Bereich").Length == 3, "Stammdaten");
+            Require(Write(Demo(day).ToArray()), "Testdaten");
+            for (int i = 0; i < 11; i++)
+            {
+                Go(i); Refresh();
+                Require(grids.Count > 0, "Leere Ansicht " + i);
+                if (i == 0) Require(grids.Count == 4 && grids[0].RowCount == 5, "Übersicht");
+                if (i == 1) Require(grids[0].RowCount == 13, "Tagesplanung");
+                if (i == 3) Require(grids[0].RowCount == 5, "Interventionen");
+                if (i == 4) Require(grids.Any(x => !x.IsDisposed && x.Columns.Contains("Aufklärung") && x.RowCount == 1), "Patientenhistorie");
+                if (i == 5) Require(grids[0].RowCount == 4, "Aufklärungen");
+                if (i == 6 || i == 7)
+                {
+                    var g = grids[0]; Require(g.RowCount == (i == 6 ? 15 : 3), "Matrix " + i);
+                    g.EndEdit(); g[i == 6 ? 1 : 2, 0].Value = i == 6 ? "Dr. Demo A" : "BD";
+                    Reload(); Require(state["Plan"].Any(x => x.V("Typ") == (i == 6 ? "Woche" : "Dienst")), "Speicherung " + i);
                 }
-                if(i==9)Require(grids[0].RowCount==4 && grids[1].RowCount==4,"Analyse");
-                using var bmp=new Bitmap(Width,Height);DrawToBitmap(bmp,new Rectangle(0,0,Width,Height));bmp.Save("Modul"+i+".png");
+                if (i == 7) { Go(7); Require(grids[0][1, 0].Value?.ToString() == "1", "Dienstsumme"); }
+                if (i == 9) Require(grids[0].RowCount == 4 && grids[1].RowCount == 4, "Analyse");
+                using var bmp = new Bitmap(Width, Height); DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height)); bmp.Save("Modul" + i + ".png");
             }
-            Go(1);var table=grids[0];table.EndEdit();table.Rows[^1].Cells["Patient"].Value="Testfall Z";
-            Reload();Require(visits.Count==13&&visits.Any(x=>x.V("Patient")=="Testfall Z"),"Patienteneingabe");
-            File.WriteAllText("smoke.ok","11 Ansichten, Stammdaten, Patient, Wochen- und Dienstzellen geprüft");
-        }catch(Exception ex){File.WriteAllText("smoke-failure.txt",ex.ToString());Program.Log(ex);Environment.ExitCode=1;}
+            Go(1); var table = grids[0]; table.EndEdit(); table.Rows[^1].Cells["Patient"].Value = "Testfall Z";
+            Reload(); Require(visits.Count == 13 && visits.Any(x => x.V("Patient") == "Testfall Z"), "Patienteneingabe");
+            File.WriteAllText("smoke.ok", "11 Ansichten, Stammdaten, Patient, Wochen- und Dienstzellen geprüft");
+        }
+        catch (Exception ex) { File.WriteAllText("smoke-failure.txt", ex.ToString()); Program.Log(ex); Environment.ExitCode = 1; }
         finally { Close(); }
     }
 }

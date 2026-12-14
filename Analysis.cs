@@ -64,10 +64,11 @@ partial class MainWindow
                 foreach (var op in q.Changes)
                 {
                     lines.Add(op.Table + " / " + (op.Before?.Id ?? "Neu") + (op.After == null ? " · Löschwunsch" : ""));
+                    var current = op.Before == null ? null : state.Find(op.Table, op.Before.Id);
                     foreach (var pair in op.After ?? op.Before)
                     {
                         if (op.After != null && op.Before?.V(pair.Key) == pair.Value) continue;
-                        lines.Add(pair.Key + "   |   " + (op.Before?.V(pair.Key) ?? "–") + "   →   " + (op.After?.V(pair.Key) ?? "–"));
+                        lines.Add(pair.Key + "   |   Damals: " + (op.Before?.V(pair.Key) ?? "–") + "   |   Ansicht: " + (current?.V(pair.Key) ?? "–") + "   |   Entwurf: " + (op.After?.V(pair.Key) ?? "–"));
                     }
                     lines.Add("");
                 }
@@ -76,6 +77,17 @@ partial class MainWindow
             }
             RowMenu(draftTable, "Entwurf prüfen", Inspect);
             draftTable.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Inspect((Row)draftTable.Rows[e.RowIndex].Tag); };
+            RowMenu(draftTable, "Prüfen und erneut speichern …", r =>
+            {
+                Inspect(r);
+                if (!Confirm("Diesen Entwurf jetzt gemeinsam speichern? Bei erfolgreicher lokaler Übernahme entfällt der Entwurf.")) return;
+                try
+                {
+                    network.Retry(long.Parse(r.Id), revision);
+                    Reload(); Render(); Status("Entwurf von allen Teilnehmern bestätigt.");
+                }
+                catch (Exception err) { Program.Error(err); Reload(); Render(); }
+            });
             RowMenu(draftTable, "Entwurf entfernen", r => { if (Confirm("Lokalen Entwurf endgültig entfernen? Es erfolgt keine Übernahme.")) { network.RemoveDraft(long.Parse(r.Id)); Render(); } });
         }
         Status("Farbe als sechsstelliger HEX-Wert ohne #     ·     Inaktiv = Ja zum Ausblenden     ·     Änderungen gelten beim nächsten Laden");

@@ -152,7 +152,11 @@ using (var b = Start(1))
     a.Stage(request);
     Check(a.Drafts().Count == 1 && b.Drafts().Count == 0 && a.Call(new(-1)).Data["Termin"].Count == 0);
     using var c = Start(2);
-    a.Call(request);
+    var draftId = long.Parse(a.Drafts().Single().Id);
+    a.Retry(draftId, 0);
+    Reject(() => a.Retry(draftId, 1));
+    Check(a.Drafts().Count == 0);
+    a.Stage(request);
     Check(stores.All(x => x.Tip() == stores[0].Tip()) && c.Call(new(-1)).Data["Termin"].Count == 12);
     Reject(() => b.Call(request));
     b.Call(new(1, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Peer B")) }, "write"));
@@ -167,17 +171,27 @@ using (var b = Start(1))
     Check(stores.All(x => x.Tip() == stores[0].Tip()) && b.Call(new(-1)).Data["Aufgabe"].Count == 2);
     Reject(() => stores[1].Apply(lost));
     Check(!a.Call(new(-1)).Data.ContainsKey("PeerDraft"));
+    Reject(() => a.Retry(long.Parse(a.Drafts().Single().Id), 3));
     a.RemoveDraft(long.Parse(a.Drafts().Single().Id));
     Check(a.Drafts().Count == 0);
     foreach (var copyStore in stores) copyStore.VerifyChain(nodes);
     Check(b.Overview().Count(x => x.V("Zustand") == "Gleichstand") == 2);
+    var oldTask = a.Call(new(-1)).Data["Aufgabe"][0];
+    a.Stage(new(3, new() { new("Aufgabe", oldTask, new Row(oldTask) { ["Beschreibung"] = "Entwurf" }) }, "write"));
+    b.Call(new(3, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Andere Aufgabe")) }, "write"));
+    a.Retry(long.Parse(a.Drafts().Single().Id), 4);
+    Check(c.Call(new(-1)).Data.Find("Aufgabe", oldTask.Id).V("Beschreibung") == "Entwurf");
+    a.Stage(new(3, new() { new("Aufgabe", oldTask, new Row(oldTask) { ["Beschreibung"] = "Konflikt" }) }, "write"));
+    Reject(() => a.Retry(long.Parse(a.Drafts().Single().Id), 5));
+    Check(a.Drafts().Count == 1);
+    Console.WriteLine("OK: Entwurf übernommen, doppelten Versuch und konkurrierende Änderung abgewiesen");
     Console.WriteLine("OK: Herkunft, Signatur, Reihenfolge, Wiederanlaufprüfung und Teilnehmerstatus");
 }
 foreach (var x in stores) x.Dispose();
 using (var reopened = new Store(Path.Combine(dir, "node0.db"), deviceKeys[0]))
 {
     using var restored = new Mesh(reopened, nodes, identities[0], "User0", false);
-    Check(reopened.Tip().Index == 3 && restored.Call(new(-1)).Data["Termin"].Count == 12);
+    Check(reopened.Tip().Index == 5 && restored.Drafts().Count == 1 && restored.Call(new(-1)).Data["Termin"].Count == 12);
     Check(!restored.Call(new(-1)).Data.ContainsKey("PeerDraft"));
     var incompatible = nodes.ToArray();
     incompatible[1] = incompatible[1] with { Role = "Lesen" };

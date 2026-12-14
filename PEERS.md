@@ -1,4 +1,4 @@
-# NEOS 1.1 Preview 5 · Serverloser Testbetrieb
+# NEOS 1.1 Preview 6 · Serverloser Testbetrieb
 
 Nur synthetische Daten auf vertrauenswürdigen PCs im isolierten Testnetz. Die Standardinstallation bleibt im Einzelplatzmodus. Kein separater NEOS-Server, keine Dateifreigabe und kein Internetdienst. Jede laufende Anwendung nimmt auf ihrer eigenen Adresse Verbindungen an. Jeder Rechner enthält den gesamten fachlichen Datenbestand einschließlich der Änderungshistorie. Zugriffs- und Sicherungsprotokolle sowie Schlüssel bleiben gerätespezifisch.
 
@@ -25,7 +25,7 @@ Nur synthetische Daten auf vertrauenswürdigen PCs im isolierten Testnetz. Die S
 ## Betrieb und Grenzen
 
 - Gegenseitig authentifiziertes TLS mit fest hinterlegten Zertifikatfingerabdrücken. Der Gruppenabdruck bindet alle Adressen, Ports, Konten, Rollen und Zertifikate. Keine automatische Aufnahme fremder Geräte. Eine geänderte Liste wird bei bestehender Datenbank abgelehnt. Wechsel, Erweiterung, Zertifikatstausch und Übernahme alter Einzelplatzdaten sind noch nicht implementiert.
-- Jeder Peer vergleicht seine Historie zyklisch mit allen anderen. Nach einem Durchlauf folgen 12 Sekunden Pause. Pro Gegenstelle werden bis zu 100 fehlende Transaktionen pro Runde nachgezogen. Die aktive Ansicht aktualisiert sich separat, sofern keine Eingabe läuft. F5 lädt den lokalen Stand. Der angezeigte Status ist das Ergebnis des letzten Abgleichs.
+- Jeder Peer vergleicht seine Historie zyklisch mit allen anderen. Nach einem Durchlauf folgen 12 Sekunden Pause. Beim Start fragt NEOS erreichbare Teilnehmer bis zum Ende des verfügbaren Journals ab. Folgerunden holen bis zu 100 Einträge je Gegenstelle nach. Die aktive Ansicht aktualisiert sich separat, sofern keine Eingabe läuft. F5 lädt den lokalen Stand. Der angezeigte Status ist das Ergebnis des letzten Abgleichs.
 - Für Schreibzugriffe müssen alle Geräte erreichbar sein und dieselbe Historie bestätigen. Bei Parallelzugriff können beide Eingaben abgelehnt werden. Neu laden und Eingabe prüfen. Eine Änderung wird zuerst lokal zusammen mit dem Journal in einer Datenbanktransaktion gespeichert. Erst nach den Antworten aller Rechner wird der Erfolg gemeldet. Bei Abbruch können Teilkopien bestehen. Den ursprünglichen Rechner wieder verbinden und keinesfalls dessen Daten löschen. Abweichende Historien werden nicht automatisch vereinigt.
 - Keine automatische Offline-Schreibwarteschlange. Verbindungsaufbau und Speichern können die Oberfläche blockieren. Maximal 4 MiB pro Nachricht. Exporte sind im Peer-Modus gesperrt. Sicherungen beim ersten Tagesstart sowie manuell als Admin. Getrennte Sicherungsmedien und getestete Wiederherstellung bleiben erforderlich. Kein Ersatz für Backups, kein garantierter Schutz bei Geräteverlust, Schlüsselverlust oder manuellen Änderungen.
 - Testumfang siehe TESTSTATUS.md und Tests-Windows.txt. Physische Geräte, Netzwerkunterbrechung während der Übertragung, Zertifikatablauf, Rollback nach Restore und Dauerlast sind nicht abschließend geprüft.
@@ -38,4 +38,10 @@ Ein vorhandener unsignierter Anfang des Journals wird lokal anhand seiner Verket
 
 Unter Einstellungen führt „Teilnehmer“ zur Kontaktübersicht. „Jetzt abgleichen“ startet einen zusätzlichen Durchlauf oder zeigt den Stand eines bereits laufenden Abgleichs. Die Liste ist eine Momentaufnahme. Änderungen an der Konfiguration erfordern weiterhin die IT.
 
-Fehlt die gemeinsame Schreibfreigabe, kann die abgewiesene Eingabe lokal als Entwurf gespeichert werden. Unter Einstellungen den Reiter Entwürfe öffnen, doppelklicken, mit dem aktuellen Datensatz vergleichen und die erforderlichen Werte bewusst neu eintragen. Erst nach überprüfter gemeinsamer Speicherung über das Kontextmenü entfernen. Entwürfe sind keine fachlichen Einträge. Sie sind gerätelokal, in lokalen Sicherungen enthalten und werden weder verteilt noch automatisch ausgeführt. Bei fehlender Bestätigung nach lokaler Speicherung nie blind wiederholen.
+## Preview 6
+
+Der erste Abgleich erfolgt beim Start vor der Freigabe der Tabellen. Die Titelleiste meldet den Stand. Bei nicht erreichbaren Teilnehmern kann der sichtbare lokale Bestand veraltet sein. Gemeinsames Schreiben erfordert nach wie vor die Zustimmung aller Geräte.
+
+Abgewiesene Eingaben können als verschlüsselte lokale Entwürfe gespeichert werden. Unter Einstellungen den Reiter Entwürfe öffnen und per Rechtsklick „Prüfen und erneut speichern“ wählen. Vor dem Bestätigen Ausgangswert, Ansicht und Entwurf vergleichen. Bei geänderter Revision sind nur Bearbeitungen unveränderter bestehender Datensätze zulässig. Änderungen am selben Datensatz erfordern manuelle Klärung. Neue Einträge bei abweichender Revision auf Duplikate prüfen und manuell anlegen. Löschungen immer separat prüfen. Entwürfe sind keine gemeinsamen Einträge und werden nicht automatisch verteilt.
+
+Bei der lokalen Übernahme werden Eintrag und Journal gemeinsam mit dem Entfernen des Entwurfs festgeschrieben. Fehlt danach eine Bestätigung, den ursprünglichen PC verbunden lassen und den Stand vor erneuter Eingabe kontrollieren. Die übrigen Geräte können den Eintrag nachholen.

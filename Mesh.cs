@@ -44,10 +44,28 @@ sealed class Mesh : IDisposable
         group = Entry.Digest("NEOS-Wire-5/" + group);
         listener = new(IPAddress.Parse(me.Address), me.Port);
     }
+    public Task Initial { get; private set; } = Task.CompletedTask;
     public void Start(bool poll = true)
     {
         listener.Start(); _ = Accept();
-        if (poll) _ = Task.Run(async () => { while (!stop.IsCancellationRequested) { Sync(); try { await Task.Delay(12000, stop.Token); } catch (OperationCanceledException) { return; } } });
+        if (poll)
+        {
+            Initial = Task.Run(() => SyncCore(true));
+            _ = Poll();
+        }
+    }
+    async Task Poll()
+    {
+        try
+        {
+            await Initial.ConfigureAwait(false);
+            while (!stop.IsCancellationRequested)
+            {
+                await Task.Delay(12000, stop.Token).ConfigureAwait(false);
+                Sync();
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
     async Task Accept()
     {
@@ -108,9 +126,10 @@ sealed class Mesh : IDisposable
         }
         finally { gate.Release(); }
     }
-    public void Sync()
+    public void Sync() => SyncCore(false);
+    void SyncCore(bool initial)
     {
-        if (!gate.Wait(0)) return;
+        if (!gate.Wait(initial ? Timeout.Infinite : 0)) return;
         try
         {
             foreach (var node in others)
@@ -119,7 +138,7 @@ sealed class Mesh : IDisposable
                 try
                 {
                     contacts[node] = ("Nachholen", last, null);
-                    for (int i = 0; i < 100 && !stop.IsCancellationRequested; i++)
+                    for (int i = 0; (initial || i < 100) && !stop.IsCancellationRequested; i++)
                     {
                         var tip = db.Tip();
                         using var s = Connect(node);
@@ -145,7 +164,27 @@ sealed class Mesh : IDisposable
     public void Stage(Request q) => db.Stage(q);
     public List<Row> Drafts() => db.Drafts();
     public void RemoveDraft(long id) => db.RemoveDraft(id);
-    public Reply Call(Request q)
+    public Reply Retry(long id, long expected)
+    {
+        var draft = db.Drafts().SingleOrDefault(x => x.Id == id.ToString()) ?? throw new InvalidOperationException("Entwurf fehlt.");
+        var request = JsonSerializer.Deserialize<Request>(draft.V("Payload"));
+        if (request.Action != "write" || request.Changes.Any(c => c.After == null)) throw new InvalidOperationException("Löschungen bitte im aktuellen Datensatz erneut prüfen.");
+        if (request.Revision != expected)
+        {
+            var latest = db.Run(new(-1), me.Account, me.Role);
+            if (latest.Revision != expected) throw new Unsent("Ansicht veraltet. Neu laden.");
+            foreach (var op in request.Changes)
+            {
+                if (op.Before == null) throw new Unsent("Neuanlage bei geändertem Stand manuell auf Dubletten prüfen.");
+                var now = latest.Data.Find(op.Table, op.Before.Id);
+                if (now.Id == "" || now.Any(k => !op.Before.ContainsKey(k.Key) || op.Before.V(k.Key) != k.Value))
+                    throw new Unsent("Konflikt im betroffenen Datensatz. Entwurf bleibt erhalten.");
+            }
+        }
+        return Execute(request with { Revision = expected }, id);
+    }
+    public Reply Call(Request q) => Execute(q, null);
+    Reply Execute(Request q, long? draftId)
     {
         if (q.Action == "export") throw new InvalidOperationException("Export im Peer-Test gesperrt.");
         if (q.Action != "write") return db.Run(q, me.Account, me.Role);
@@ -161,7 +200,7 @@ sealed class Mesh : IDisposable
                 var s = Connect(node); links.Add(s); Send(s, new(group, "reserve", tip)); var p = Read(s);
                 if (p.Op != "ready" || p.Head != tip) throw new IOException();
             }
-            var result = db.Apply(e); saved = true;
+            var result = db.Apply(e, draftId); saved = true;
             foreach (var s in links) Send(s, packet);
             foreach (var s in links) { var p = Read(s); if (p.Op != "done" || p.Head != db.Tip()) throw new IOException(); }
             foreach (var node in others) contacts[node] = ("Bestätigt", DateTime.Now, db.Tip()); Status = "P2P · alle bestätigt"; return result;

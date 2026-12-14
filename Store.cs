@@ -59,7 +59,7 @@ partial class Store : IDisposable
         return rows;
     }
     long Revision() => peer ? Tip().Index : Convert.ToInt64(Cmd("SELECT ifnull(max(id),0) FROM Protokoll").ExecuteScalar());
-    public Reply Run(Request q, string user, string role, Entry entry = null)
+    public Reply Run(Request q, string user, string role, Entry entry = null, long? draftId = null)
     {
         lock (db)
         {
@@ -156,6 +156,8 @@ partial class Store : IDisposable
                 Cmd("INSERT INTO Zugriff(UTC,Benutzer,Rolle,Vorgang,Stand) VALUES (@p0,@p1,@p2,@p3,@p4)", DateTime.UtcNow.ToString("O"), user, role, "Bestand", next.ToString()).ExecuteNonQuery();
                 data = new(); foreach (string t in fields.Keys) data[t] = Policy.Hidden(t, role) ? new() : Read($"SELECT * FROM [{t}]" + (t is "Protokoll" or "Zugriff" ? " ORDER BY id DESC LIMIT 500" : "")).Select(x => Policy.Project(t, x, role)).ToList();
             }
+            if (draftId.HasValue && (!peer || q.Action != "write" || Cmd("DELETE FROM PeerDraft WHERE id=@p0", draftId.Value.ToString()).ExecuteNonQuery() != 1))
+                throw new InvalidOperationException("Entwurf bereits verarbeitet.");
             tx.Commit(); return new(next, data, role, "", ids.ToArray(), updates);
         }
     }

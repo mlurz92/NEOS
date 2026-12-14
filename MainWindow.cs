@@ -54,7 +54,13 @@ partial class MainWindow : Form
         var side = new Panel { Dock = DockStyle.Left, Width = P(197), AutoScroll = true, BackColor = navy };
         for (int i = 0; i < 11; i++)
         {
-            int index = i; var b = nav[i] = ButtonOf("        " + titles[i], () => Go(index)); b.AutoSize = false; b.Bounds = new(0, P(8 + i * 41), P(177), P(41)); b.FlatAppearance.BorderSize = 0; b.TextAlign = ContentAlignment.MiddleLeft; b.ForeColor = Color.White; b.Font = F(10);
+            int index = i; var b = nav[i] = ButtonOf(titles[i], () => { if (surface.Enabled) Go(index); });
+            b.UseVisualStyleBackColor = false;
+            b.BackColor = navy;
+            b.FlatAppearance.MouseOverBackColor = C("095786");
+            b.FlatAppearance.MouseDownBackColor = C("064870");
+            b.Padding = new Padding(P(43), 0, P(3), 0);
+            b.AccessibleName = titles[i]; b.AutoSize = false; b.Bounds = new(0, P(8 + i * 41), P(177), P(41)); b.FlatAppearance.BorderSize = 0; b.TextAlign = ContentAlignment.MiddleLeft; b.ForeColor = Color.White; b.Font = F(10);
             var glyph = LabelOf(icons[i], 14, 0, 26, 41, Color.White); glyph.Font = new Font("Segoe MDL2 Assets", 13); glyph.Click += (s, e) => b.PerformClick(); b.Controls.Add(glyph); side.Controls.Add(b);
         }
         var picture = new PictureBox { Image = Art("sidebar"), SizeMode = PictureBoxSizeMode.Zoom };
@@ -63,15 +69,32 @@ partial class MainWindow : Form
         surface.Padding = new(P(12), P(9), P(12), 0); bar.Padding = new(P(5)); foot.Height = P(29); body.Padding = new(0, P(10), 0, 0);
         surface.Controls.AddRange(new Control[] { body, bar, foot }); Controls.AddRange(new Control[] { surface, side, top });
         AttachMarker(side); Reload(); Go(0);
+        if (Program.Network is Mesh peers)
+        {
+            Text = "NEOS · Nur Testdaten · Startabgleich läuft";
+            surface.Enabled = false;
+            Shown += async (_, _) =>
+            {
+                try
+                {
+                    await peers.Initial;
+                    if (IsDisposed || Disposing) return;
+                    Reload(); Render();
+                    Text = "NEOS · Nur Testdaten · " + peers.Status;
+                    surface.Enabled = true;
+                }
+                catch (Exception err) { if (!IsDisposed) { Program.Error(err); Close(); } }
+            };
+        }
         KeyPreview = true; KeyDown += (s, e) =>
         {
-            if (e.KeyCode == Keys.F5) { e.SuppressKeyPress = true; if (active?.EndEdit() != false) { Reload(); Render(); } }
+            if (!surface.Enabled) return; if (e.KeyCode == Keys.F5) { e.SuppressKeyPress = true; if (active?.EndEdit() != false) { Reload(); Render(); } }
             if (e.Control && e.KeyCode == Keys.F && search != null && !search.IsDisposed) { e.SuppressKeyPress = true; search.Focus(); search.SelectAll(); }
         };
         timer.Tick += async (s, e) =>
         {
             if (Program.Network != null) Text = "NEOS · Nur Testdaten · " + Program.Network.Status;
-            if (Program.Local || !CanPoll()) return;
+            if (!surface.Enabled || Program.Local || !CanPoll()) return;
             timer.Stop(); long before = revision;
             try
             {
@@ -170,11 +193,21 @@ partial class MainWindow : Form
         {
             WindowState = FormWindowState.Normal; MinimumSize = new Size(1580, 940); Size = MinimumSize;
             void Require(bool ok, string msg) { if (!ok) throw new InvalidOperationException(msg); }
+            void CheckSidebar(int selected)
+            {
+                for (int n = 0; n < nav.Length; n++)
+                {
+                    var b = nav[n];
+                    Require(b.ForeColor == Color.White && b.BackColor == (n == selected ? blue : navy) && !b.UseVisualStyleBackColor, "Navigation " + n);
+                    Require(b.Text == titles[n] && b.FlatAppearance.MouseOverBackColor.GetBrightness() < 0.45f, "Kontrast " + n);
+                }
+            }
+            CheckSidebar(0);
             Require(visits.Count == 0 && Names("Vorlage").Length == 15 && Names("Bereich").Length == 3, "Stammdaten");
             Require(Write(Demo(day).ToArray()), "Testdaten");
             for (int i = 0; i < 11; i++)
             {
-                Go(i); Refresh(); Require(surface.Visible && marked == i, "Modulwechsel " + i);
+                Go(i); Refresh(); CheckSidebar(i); Require(surface.Visible && marked == i, "Modulwechsel " + i);
                 Require(grids.Count > 0, "Leere Ansicht " + i);
                 if (i == 0) Require(grids.Count == 4 && grids[0].RowCount == 5, "Übersicht");
                 if (i == 1) Require(grids[0].RowCount == 13, "Tagesplanung");
@@ -202,7 +235,7 @@ partial class MainWindow : Form
             Require(grids[0].RowCount == 1 && grids[0]["Patient", 0].Value?.ToString() == "Testperson D", "Verknüpfter Filter");
             Go(1); var table = grids[0]; table.EndEdit(); table.Rows[^1].Cells["Patient"].Value = "Testfall Z";
             Reload(); Require(visits.Count == 13 && visits.Any(x => x.V("Patient") == "Testfall Z"), "Patienteneingabe");
-            File.WriteAllText("smoke.ok", "11 Ansichten, Stammdaten, Patient, Wochen- und Dienstzellen, Stationsabgleich und Aufklärungsfilter geprüft");
+            File.WriteAllText("smoke.ok", "11 Ansichten, Startkontrast und Modulwechsel, Stammdaten, Patient, Wochen- und Dienstzellen, Stationsabgleich und Aufklärungsfilter geprüft");
         }
         catch (Exception ex) { File.WriteAllText("smoke-failure.txt", ex.ToString()); Program.Log(ex); Environment.ExitCode = 1; }
         finally { Close(); }

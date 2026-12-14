@@ -101,5 +101,5 @@ partial class Store
             return JsonSerializer.Deserialize<Entry>(Read($"SELECT Payload FROM PeerLog WHERE id={after.Index + 1}").Single().V("Payload"));
         }
     }
-    public Reply Apply(Entry e) => Run(e.Write, e.Actor, e.Role, e);
+    public Reply Apply(Entry e, long? draftId = null) => Run(e.Write, e.Actor, e.Role, e, draftId);
 }

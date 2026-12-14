@@ -1,4 +1,8 @@
-# NEOS 1.1 Preview 5 · Prüfstand vom 14.12.2026
+# NEOS 1.1 Preview 6 · Prüfstand vom 14.12.2026
+
+## Änderungen in Preview 6
+
+Der Windows-Test prüft die Farben und Modultexte vor dem ersten Wechsel und nach jeder Auswahl. Der Dreier-Test prüft das erneute Speichern eines Entwurfs, eine unabhängige Änderung, Duplikat- und Konfliktschutz sowie den Erhalt eines Konfliktentwurfs über einen Neustart. Die Tests ersetzen keine Abnahme des Peer-Dialogs, aller DPI-Stufen oder physisch getrennter Geräte.
 
 ## Änderungen in Preview 5
 

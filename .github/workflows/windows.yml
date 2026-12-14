@@ -1,0 +1,27 @@
+name: Windows
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet publish NEOS.csproj -c Release -o out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEOS_Portable_1.0
+          path: out/
+      - name: Windows UI smoke test
+        timeout-minutes: 3
+        run: |
+          $p = Start-Process ./out/NEOS.exe -ArgumentList '--smoke' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path ./out/smoke.ok)) { Get-Content out/NEOS.log; exit 1 }
+          Get-Content out/smoke.ok
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ansichten
+          path: out/*.png

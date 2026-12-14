@@ -148,21 +148,22 @@ using (var a = Start(0))
 using (var b = Start(1))
 {
     var request = new Request(0, Demo(new DateTime(2026, 12, 14)), "write");
-    Reject(() => a.Call(request)); Check(stores[0].Tip().Index == 0);
+    Check(stores[0].Tip().Index == 0);
     a.Stage(request);
     Check(a.Drafts().Count == 1 && b.Drafts().Count == 0 && a.Call(new(-1)).Data["Termin"].Count == 0);
-    using var c = Start(2);
+
     var draftId = long.Parse(a.Drafts().Single().Id);
     a.Retry(draftId, 0);
+    using var c = Start(2); b.Sync(); c.Sync();
     Reject(() => a.Retry(draftId, 1));
     Check(a.Drafts().Count == 0);
     a.Stage(request);
     Check(stores.All(x => x.Tip() == stores[0].Tip()) && c.Call(new(-1)).Data["Termin"].Count == 12);
     Reject(() => b.Call(request));
     b.Call(new(1, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Peer B")) }, "write"));
+    a.Sync(); c.Sync();
     Check(a.Call(new(-1)).Data["Aufgabe"].Count == 1 && stores.All(x => x.Tip() == stores[0].Tip()));
-    var lost = new Entry(3, stores[0].Tip().Hash, "User0", "Admin", new(2, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Nachholen")) }, "write"));
-    lost = lost.Sign(identities[0]);
+    var lost = stores[0].CreateEntry(new(2, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Nachholen")) }, "write"), nodes[0], identities[0]);
     Reject(() => (lost with { Actor = "User1" }).Verify(nodes));
     Reject(() => (lost with { Parent = "verändert" }).Verify(nodes));
     Reject(() => lost.Sign(identities[1]).Verify(nodes));
@@ -179,7 +180,7 @@ using (var b = Start(1))
     var oldTask = a.Call(new(-1)).Data["Aufgabe"][0];
     a.Stage(new(3, new() { new("Aufgabe", oldTask, new Row(oldTask) { ["Beschreibung"] = "Entwurf" }) }, "write"));
     b.Call(new(3, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Andere Aufgabe")) }, "write"));
-    a.Retry(long.Parse(a.Drafts().Single().Id), 4);
+    a.Sync(); a.Retry(long.Parse(a.Drafts().Single().Id), 4); c.Sync(); b.Sync();
     Check(c.Call(new(-1)).Data.Find("Aufgabe", oldTask.Id).V("Beschreibung") == "Entwurf");
     a.Stage(new(3, new() { new("Aufgabe", oldTask, new Row(oldTask) { ["Beschreibung"] = "Konflikt" }) }, "write"));
     Reject(() => a.Retry(long.Parse(a.Drafts().Single().Id), 5));
@@ -200,3 +201,42 @@ using (var reopened = new Store(Path.Combine(dir, "node0.db"), deviceKeys[0]))
 }
 foreach (var x in identities) x.Dispose();
 Console.WriteLine("OK: 3 TLS-Peers, Ausfall, Schreibwechsel, Revision, Nachholen und Duplikatschutz");
+
+// Twenty independent TLS endpoints and encrypted files on one machine.
+var scaleIds = Enumerable.Range(0, 20).Select(i =>
+{
+    using var rsa = System.Security.Cryptography.RSA.Create(2048);
+    var req = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=neos-peer", rsa, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+    using var temp = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+    return System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(temp.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx), "", System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.UserKeySet);
+}).ToArray();
+var roster = scaleIds.Select((cert, i) => new Node("127.0.0.1", 39400 + i, Mesh.Pin(cert), "Scale" + i, "Admin")).ToArray();
+var scaleStores = roster.Select((_, i) => new Store(Path.Combine(dir, "scale" + i + ".db"), Guid.NewGuid().ToString("N"))).ToArray();
+var peers = roster.Select((n, i) => new Mesh(scaleStores[i], roster, scaleIds[i], n.Account, true)).ToArray();
+try
+{
+    foreach (var peer in peers) peer.Start(false);
+    var measure = System.Diagnostics.Stopwatch.StartNew();
+    peers[0].Call(new(0, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Skalierung")) }, "write"));
+    foreach (var peer in peers.Skip(1)) peer.Sync();
+    Check(peers.All(m => m.Call(new(-1)).Data["Aufgabe"].Single().V("Aufgabe") == "Skalierung"));
+    Check(scaleStores.All(x => x.Tip() == scaleStores[0].Tip()));
+    var elapsed = measure.ElapsedMilliseconds;
+    var shared = peers[0].Call(new(-1)).Data["Aufgabe"].Single();
+    for (int j = 0; j < 2; j++) peers[j].Call(new(1, new() { new("Aufgabe", shared, new Row(shared) { [j == 0 ? "Beschreibung" : "Bemerkung"] = "Test" + j }) }, "write"));
+    peers[0].Sync(); peers[1].Sync();
+    Check(scaleStores[0].Tip() == scaleStores[1].Tip() && !peers[0].Blocked && !peers[1].Blocked);
+    var merged = peers[0].Call(new(-1)).Data["Aufgabe"].Single();
+    Check(merged.V("Beschreibung") == "Test0" && merged.V("Bemerkung") == "Test1");
+    for (int j = 0; j < 2; j++) peers[j].Call(new(3, new() { new("Aufgabe", merged, new Row(merged) { ["Beschreibung"] = "Konflikt" + j }) }, "write"));
+    peers[0].Sync(); peers[1].Sync();
+    Check(peers[0].Blocked && peers[1].Blocked && peers[0].Issues().Count == 1);
+    Console.WriteLine("OK: Unabhängige Aufgabenfelder vereinigt, konkurrierende Werte gesichert und gesperrt");
+    Console.WriteLine($"OK: 20 TLS-Endpunkte auf einem Host, eine Aufgabe verteilt und gelesen, gleicher Journalstand, {elapsed} ms");
+}
+finally
+{
+    foreach (var peer in peers) peer.Dispose();
+    foreach (var store in scaleStores) store.Dispose();
+    foreach (var cert in scaleIds) cert.Dispose();
+}

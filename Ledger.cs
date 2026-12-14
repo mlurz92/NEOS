@@ -7,7 +7,14 @@ record Entry(long Index, string Parent, string Actor, string Role, Request Write
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string Origin { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string Signature { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string CreatedUtc { get; init; }
-    byte[] Message() => Encoding.UTF8.GetBytes("NEOS/v5/" + JsonSerializer.Serialize(this with { Signature = null }));
+    public Guid Transaction { get; init; } = Guid.NewGuid();
+    public Guid[] Events { get; init; } = Array.Empty<Guid>();
+    public string Network { get; init; }
+    public string[] Dependencies { get; init; } = Array.Empty<string>();
+    public string Device { get; init; }
+    public long Sequence { get; init; }
+    public string RowKey(int i) => ((BitConverter.ToInt64(Events[i].ToByteArray(), 0) & 0x3fffffffffffffffL) | 0x4000000000000000L).ToString(CultureInfo.InvariantCulture);
+    byte[] Message() => Encoding.UTF8.GetBytes("NEOS/v7/" + JsonSerializer.Serialize(this with { Signature = null }));
     public Entry Sign(X509Certificate2 certificate)
     {
         var item = this with { Origin = Convert.ToBase64String(certificate.RawData), CreatedUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) };
@@ -19,7 +26,7 @@ record Entry(long Index, string Parent, string Actor, string Role, Request Write
         if (Write?.Action != "write" || Write.Revision != Index - 1 || Origin == null || Signature == null || CreatedUtc == null) throw new InvalidDataException("Unvollständiger Journaleintrag.");
         using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(Origin));
         using var key = certificate.GetRSAPublicKey();
-        if (!nodes.Any(n => n.Fingerprint == Mesh.Pin(certificate) && n.Account == Actor && n.Role == Role) || key == null || !key.VerifyData(Message(), Convert.FromBase64String(Signature), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
+        if (Device != Mesh.Pin(certificate) || !nodes.Any(n => n.Fingerprint == Mesh.Pin(certificate) && n.Account == Actor && n.Role == Role) || key == null || !key.VerifyData(Message(), Convert.FromBase64String(Signature), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
             throw new InvalidDataException("Herkunft nicht bestätigt.");
     }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -30,6 +37,9 @@ record Entry(long Index, string Parent, string Actor, string Role, Request Write
 partial class Store
 {
     bool peer;
+    string networkId;
+    public bool Blocked { get { lock (db) return peer && Cmd("SELECT 1 FROM PeerIssue LIMIT 1").ExecuteScalar() != null; } }
+    public List<Row> Issues() { lock (db) return Read("SELECT Hash AS Kennung,Actor AS Ursprung,Kind AS Bereich FROM PeerIssue"); }
     public void Enroll(string group, string node, bool initialize)
     {
         lock (db)
@@ -39,10 +49,12 @@ partial class Store
                 if (!initialize || Revision() != Defaults().Count || fields.Keys.Where(t => t is not ("Stamm" or "Protokoll")).Any(t => Read($"SELECT 1 FROM [{t}] LIMIT 1").Count > 0))
                     throw new InvalidOperationException("Peer-Modus benötigt eine neue, leere Testinstallation und --initialize.");
                 using var tx = db.BeginTransaction(); current = tx;
-                Cmd("CREATE TABLE PeerLog(id INTEGER PRIMARY KEY,Hash TEXT NOT NULL,Payload TEXT NOT NULL)").ExecuteNonQuery();
-                Cmd("INSERT INTO PeerLog VALUES(0,@p0,@p1)", group, node).ExecuteNonQuery();
+                Cmd("CREATE TABLE PeerLog(id INTEGER PRIMARY KEY,Hash TEXT NOT NULL UNIQUE,Payload TEXT NOT NULL,Source TEXT,Sequence INTEGER,UNIQUE(Source,Sequence))").ExecuteNonQuery();
+                Cmd("INSERT INTO PeerLog(id,Hash,Payload) VALUES(0,@p0,@p1)", group, node).ExecuteNonQuery();
                 tx.Commit(); peer = true;
             }
+            networkId = group;
+            Cmd("CREATE TABLE IF NOT EXISTS PeerIssue(Hash TEXT PRIMARY KEY,Actor TEXT,Kind TEXT,Payload TEXT)").ExecuteNonQuery();
             Cmd("CREATE TABLE IF NOT EXISTS PeerDraft(id INTEGER PRIMARY KEY AUTOINCREMENT,Stamp TEXT,Payload TEXT)").ExecuteNonQuery();
             var root = Read("SELECT * FROM PeerLog WHERE id=0").Single();
             if (root.V("Hash") != group || root.V("Payload") != node) throw new InvalidOperationException("Teilnehmerliste oder Geräteidentität geändert.");
@@ -64,42 +76,76 @@ partial class Store
     {
         lock (db) Cmd("DELETE FROM PeerDraft WHERE id=@p0", id.ToString()).ExecuteNonQuery();
     }
+    public string[] Known() { lock (db) return Read("SELECT Hash FROM PeerLog WHERE id>0 ORDER BY Hash").Select(r => r.V("Hash")).ToArray(); }
+    string Root(string[] keys) => Entry.Digest(networkId + string.Join("", keys));
+    public Head Tip() { lock (db) { var keys = Known(); return new(keys.Length, Root(keys)); } }
+    public Entry CreateEntry(Request q, Node me, X509Certificate2 cert)
+    {
+        lock (db)
+        {
+            var dependencies = Known();
+            if (q.Revision != dependencies.Length) throw new Unsent("Geänderter Stand. Neu laden.");
+            var n = Convert.ToInt64(Cmd("SELECT count(*) FROM PeerLog WHERE Source=@p0", me.Fingerprint).ExecuteScalar());
+            return new Entry(q.Revision + 1, Root(dependencies), me.Account, me.Role, q)
+            {
+                Network = networkId,
+                Dependencies = dependencies,
+                Device = me.Fingerprint,
+                Sequence = n + 1,
+                Events = q.Changes.Select(_ => Guid.NewGuid()).ToArray()
+            }.Sign(cert);
+        }
+    }
+    void Validate(Entry e, HashSet<string> seen)
+    {
+        if (e.Network != networkId || e.Index != e.Dependencies.Length + 1 || e.Parent != Root(e.Dependencies) ||
+            e.Events.Length != e.Write.Changes.Count || e.Events.Distinct().Count() != e.Events.Length ||
+            !e.Dependencies.SequenceEqual(e.Dependencies.Distinct().Order(StringComparer.Ordinal)) ||
+            !e.Dependencies.All(seen.Contains) || seen.Contains(e.Hash)) throw new InvalidDataException("Journal oder Abhängigkeit ungültig.");
+    }
     public void VerifyChain(Node[] nodes)
     {
         lock (db)
         {
-            using var cmd = Cmd("SELECT id,Hash,Payload FROM PeerLog ORDER BY id");
-            using var reader = cmd.ExecuteReader();
-            if (!reader.Read() || reader.GetInt64(0) != 0) throw new InvalidDataException();
-            string parent = reader.GetString(1);
-            long index = 0;
-            bool signed = false;
-            while (reader.Read())
+            var seen = new HashSet<string>();
+            var seq = new Dictionary<string, long>();
+            foreach (var r in Read("SELECT * FROM PeerLog WHERE id>0 ORDER BY id"))
             {
-                var item = JsonSerializer.Deserialize<Entry>(reader.GetString(2));
-                if (reader.GetInt64(0) != ++index || item.Index != index || item.Parent != parent || item.Hash != reader.GetString(1)) throw new InvalidDataException("Journal unterbrochen. Keine Synchronisation.");
-                if (signed || item.Signature != null) { item.Verify(nodes); signed = true; }
-                parent = item.Hash;
+                var e = JsonSerializer.Deserialize<Entry>(r.V("Payload")); e.Verify(nodes); Validate(e, seen);
+                if (e.Hash != r.V("Hash") || e.Device != r.V("Source") || e.Sequence != seq.GetValueOrDefault(e.Device) + 1) throw new InvalidDataException("Journal unterbrochen.");
+                seq[e.Device] = e.Sequence; seen.Add(e.Hash);
             }
         }
     }
-    public Head Tip()
+    public Entry Missing(string[] known)
     {
         lock (db)
         {
-            var r = Read("SELECT id,Hash FROM PeerLog ORDER BY id DESC LIMIT 1").Single();
-            return new(long.Parse(r.Id), r.V("Hash"));
+            var seen = known.ToHashSet();
+            foreach (var r in Read("SELECT id,Hash FROM PeerLog WHERE id>0 ORDER BY id"))
+                if (!seen.Contains(r.V("Hash"))) return JsonSerializer.Deserialize<Entry>((string)Cmd("SELECT Payload FROM PeerLog WHERE id=@p0", r.Id).ExecuteScalar());
+            return null;
         }
     }
-    public Entry Next(Head after)
+    public void Receive(Entry e, Node[] members)
     {
+        e.Verify(members);
         lock (db)
         {
-            var r = Read($"SELECT Hash FROM PeerLog WHERE id={after.Index}").Single();
-            if (r.V("Hash") != after.Hash) throw new InvalidOperationException("Historienkonflikt. Keine Übernahme.");
-            if (after.Index == Tip().Index) return null;
-            return JsonSerializer.Deserialize<Entry>(Read($"SELECT Payload FROM PeerLog WHERE id={after.Index + 1}").Single().V("Payload"));
+            var seen = Known().ToHashSet();
+            if (seen.Contains(e.Hash)) return;
+            Validate(e, seen);
+            if (e.Write.Changes.Any(x => x.Table == "Stamm")) throw new InvalidDataException("Stammdaten im Peer-Test gesperrt.");
+            var prior = Read("SELECT Source,Sequence,Hash FROM PeerLog WHERE id>0").Where(r => r.V("Source") == e.Device).ToArray();
+            if (e.Sequence != prior.Length + 1 || prior.Any(r => !e.Dependencies.Contains(r.V("Hash")))) throw new InvalidDataException("Ursprungsfolge ungültig.");
+            if (Blocked) throw new InvalidDataException("Konflikt offen");
+            try { Apply(e, null, true); }
+            catch (Exception err) when (err is InvalidOperationException || err is Microsoft.Data.Sqlite.SqliteException sql && sql.SqliteErrorCode == 19)
+            {
+                Cmd("INSERT OR IGNORE INTO PeerIssue VALUES(@p0,@p1,@p2,@p3)", e.Hash, e.Actor, string.Join(", ", e.Write.Changes.Select(x => x.Table).Distinct()), JsonSerializer.Serialize(e)).ExecuteNonQuery();
+                throw new InvalidDataException("Konflikt gesichert.", err);
+            }
         }
     }
-    public Reply Apply(Entry e, long? draftId = null) => Run(e.Write, e.Actor, e.Role, e, draftId);
+    public Reply Apply(Entry e, long? draftId = null, bool incoming = false) => Run(e.Write, e.Actor, e.Role, e, draftId, incoming);
 }

@@ -1,4 +1,8 @@
-# NEOS 1.1 Preview 6 · Prüfstand vom 14.12.2026
+# NEOS 1.1 Preview 7 · Prüfstand vom 14.12.2026
+
+## Preview 7 · Freigabe gesperrt
+
+Nur neue Testgruppen. Keine kompatible Migration von Preview 6. Die Tests simulieren drei und zwanzig lokale TLS-Endpunkte mit separaten Datenbanken. Einmalige Verteilung einer Aufgabe inklusive Auslesen ist kein Lasttest. Es fehlen insbesondere vollständiges Konfliktmanagement und Konvergenz, dynamische Mitgliedschaft, unabhängige Sicherheitsprüfung, Rollen- und Offline-Freigaben, Import und Wiederherstellung, vollständige Feldvalidierung, produktiver Export, Signierung, Mehrgeräteabnahme, 72-Stunden-Dauerlauf und die vollständige P-Testreihe. Die folgenden älteren Prüfabschnitte dokumentieren Entwicklungsstände. Für den aktuellen Netzwerkbetrieb gilt PEERS.md.
 
 ## Änderungen in Preview 6
 
@@ -67,6 +71,6 @@ Die Zeitmessungen vergleichen eine vollständige Leseantwort mit einem Speicherv
 
 1. Klinikleitung und Fachbereich legen Zweck, Ausschlüsse und die führende Datenquelle fest. Die Software liefert keine Therapieentscheidung. Rechtsstatus und regulatorische Einordnung mit den zuständigen Stellen prüfen.
 2. Datenschutz und Informationssicherheit prüfen Datenflüsse, Rechtsgrundlage, Erforderlichkeit einer Datenschutz-Folgenabschätzung, Rollen, minimale Datenansicht, Exportziele, Protokollaufbewahrung und Löschung. Keine öffentlichen Testdaten mit Patientenbezug.
-3. IT prüft Quellstand und native Abhängigkeiten, Signatur, Benutzerprofile, Berechtigungen, Domäne, SPN, Firewall, Serverüberwachung, Netzwerkabbruch, Sperren, getrennte Backups, Schlüsselverlust und eine vollständige Rücksicherung auf einem Ersatzsystem.
+3. IT prüft Quellstand und native Abhängigkeiten, Signatur, Benutzerprofile, Berechtigungen, Teilnehmerliste, Zertifikate, Firewall, Endpunkte, Netzwerkabbruch, Sperren, getrennte Backups, Schlüsselverlust und eine vollständige Rücksicherung auf einem Ersatzsystem.
 4. Fachanwender testen mit synthetischen Fällen Namensgleichheit, Korrekturen, Absagen, Zeitwechsel, parallele Änderungen, Materialzuordnung, Ausdruck und Wiederaufnahme nach Ausfall. Fehlzuordnung, lautloser Datenverlust und unzulässiger Zugriff sind Sperrgründe.
 5. Ergebnisse einschließlich Abweichungen, Verantwortlichen, Version und Prüfsummen dokumentieren. Freigabe erst nach lokaler Bewertung und dokumentierter Entscheidung der zuständigen Stellen.

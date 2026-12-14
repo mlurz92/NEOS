@@ -1,6 +1,6 @@
 # NEOS · Technische Dokumentation
 
-Für den alternativen serverlosen Testmodus gilt [PEERS.md](PEERS.md). Die nachfolgende Netzwerkbeschreibung betrifft den bisherigen Client-Server-Modus.
+Netzwerkbetrieb ausschließlich über [PEERS.md](PEERS.md). Der alte Server- und Clientmodus wird abgewiesen.
 
 ## Build
 
@@ -29,33 +29,20 @@ schema.sql enthält die vollständigen Feldnamen und Fremdschlüssel der Version
 | Zugriff | Benutzer, Rolle, Zeit und Versionsstand bei Auslieferung eines vollständigen Datenstands. |
 | Protokoll | UTC, Windows-Identität, Tabelle, Schlüssel, vorheriger und neuer Zeilenstand als JSON. Enthält auch gelöschte Werte. |
 
-Write-Operationen verwenden parametrisierte Werte in einer Transaktion und eine globale Revisionsnummer aus dem Änderungsprotokoll. Bei veraltetem Stand wird der gesamte Schreibvorgang abgewiesen. Neu laden und Eingabe wiederholen. Keine automatische Zusammenführung. Bei Verbindungsverlust nach Absenden vor Wiederholung stets den tatsächlichen Stand kontrollieren. Eine Bestandsabfrage liefert bei geänderter Version den rollenabhängigen Bestand. Der Schreibpfad liefert ausschließlich geänderte Datensätze. Nach Serverneustart erfordert eine neue Sitzungskennung einen Neuabgleich. Anfragen bis 4 MiB, Antworten bis 64 MiB. Betrieb mit großen Beständen ist nicht validiert.
+Im Peer-Modus wird die Revision aus der lokalen Journalgröße abgeleitet. Zwei gleich große Journale können unterschiedliche Einträge enthalten. Der Vergleich benutzt die sortierten SHA-256-Kennungen der signierten Transaktionen. Der Ereignisverlauf wird nicht komprimiert. Die Gruppenzuordnung und privaten Geräteschlüssel bleiben fest.
 
-## Getrennter Test im Domänennetz
-
-Nur in einem von der IT isolierten Testnetz. Ein Serverprozess verwendet eine lokale DB. Keine SQLite-Datei über SMB teilen. In einer eigenen entpackten Kopie auf dem Testserver NEOS.json durch ein an die Domäne angepasstes Beispiel ersetzen.
-
-    {"Mode":"server","RecoveryFingerprint":"SHA256-DES-OEFFENTLICHEN-ZERTIFIKATS","Host":"192.0.2.10","Port":48153,"Users":{"TEST\\DemoAdmin":"Admin","TEST\\DemoArzt":"Arzt","TEST\\DemoPlan":"Planung","TEST\\DemoLeser":"Lesen"}}
-
-Server an eine eigene interne IP binden. Die IT muss für das Serverkonto einen eindeutigen Kerberos-SPN einrichten und DNS, Domänenzeit und Windows-Identitäten prüfen. TCP 48153 eingehend nur für die vorgesehenen Testclients im Domänenprofil zulassen. Keine Internetfreigabe. Im vorgesehenen Windows-Konto einmal NEOS.exe --initialize mit Recovery.cer und geprüftem SHA-256-Fingerabdruck ausführen. Anschließend NEOS.exe ohne Parameter starten. Kein Serverfenster. Prozessüberwachung und geordnetes Wartungsfenster über die IT. Je Client separate Kopie mit eigener NEOS.json.
-
-    {"Mode":"client","Host":"neos.test.invalid","Port":48153,"SPN":"NEOS/neos.test.invalid"}
-
-NegotiateStream verlangt gegenseitige Authentifizierung, Verschlüsselung und Signaturen. Fehlende Zuordnung sperrt die Verbindung. Keine automatische Rückkehr auf lokale Daten. Im aktiven Fenster wird alle 12 Sekunden auf Änderungen geprüft, sofern keine unbestätigte Zelle oder Suche aktiv ist. Nach Ausfall manuell neu laden. Server und Client müssen denselben Versionsstand verwenden.
-
-Admin darf Stammdaten, Sicherungen und Protokoll nutzen. Arzt kann Fachdatensätze und Abfragen ändern sowie exportieren. Planung kann Patienten, Fälle, Termine, Gespräche, Pläne und Aufgaben bearbeiten. Lesen darf keine Datensätze ändern. Planung und Lesen erhalten keine Device-, Team-, Zusatzwert- oder Abfragezeilen. Diagnose, Notiz, Indikation, Erfolg, Komplikationen, Ergebnis, FollowUp und Bemerkung werden serverseitig entfernt. Alle zugelassenen Rollen sehen weiterhin Namen, Geburtstag, Kennungen und Terminart. Die Sperre der Exportfunktion verhindert keine Bildschirmkopien oder externe Weiterverarbeitung. Der lokale Testmodus verwendet Admin. Lokale Dateiberechtigungen sind gesondert einzurichten.
 
 ## Sicherung, Wiederherstellung und Diagnose
 
-Lokale Sicherung einmal beim ersten Start des Tages, zentral beim Serverstart und alle 24 Stunden während der Laufzeit. Manuell in Einstellungen. SQLite Backup mit integrity_check nach Data/Sicherungen, Zeitstempel im Namen. Separat geschützte Kopien und Aufbewahrungsregeln durch die IT erforderlich. Sicherung und Hauptdatenbank verwenden denselben Schlüssel. Eine Schlüsseldatei allein ersetzt keine Sicherung.
+Lokale Sicherung einmal beim ersten Start des Tages je Gerät. Manuell in Einstellungen. SQLite Backup mit integrity_check nach Data/Sicherungen, Zeitstempel im Namen. Separat geschützte Kopien und Aufbewahrungsregeln durch die IT erforderlich. Sicherung und Hauptdatenbank verwenden denselben Schlüssel. Eine Schlüsseldatei allein ersetzt keine Sicherung.
 
 ### Schlüssel und Wiederherstellung
 
-Bei der Initialisierung erzeugt NEOS 32 Zufallsbytes. Windows DPAPI bindet Data/NEOS.key an das Windows-Profil. Der Zweckparameter unterscheidet Server und Einzelplatz. Datenbank, Protokoll und Sicherungen nutzen SQLCipher. Die Anwendung verweigert eine fehlende Schlüsseldatei bei vorhandenem Bestand. Ein exklusiver Ordnerzugriff begrenzt lokale Parallelstarts. Nur einen Serverprozess je Bestand verwenden.
+Bei der Initialisierung erzeugt NEOS 32 Zufallsbytes. Windows DPAPI bindet Data/NEOS.key an das Windows-Profil. Der Zweckparameter unterscheidet Peer-Gruppe und Einzelplatz. Datenbank, Protokoll und Sicherungen nutzen SQLCipher. Die Anwendung verweigert eine fehlende Schlüsseldatei bei vorhandenem Bestand. Ein exklusiver Ordnerzugriff begrenzt lokale Parallelstarts. Nur einen Prozess je Bestand verwenden.
 
-1. Vor dem ersten Serverstart ein RSA-Zertifikat mit mindestens 3072 Bit als öffentliches Recovery.cer bereitstellen. Den SHA-256-Fingerabdruck ohne Trennzeichen in NEOS.json eintragen. Der private Schlüssel verbleibt in der gesicherten IT-Verwahrung. Die Anwendung vergleicht den hinterlegten Fingerabdruck und die Gültigkeitsdauer. Eine vollständige PKI-Prüfung obliegt der IT.
+1. Optional vor dem ersten Start ein RSA-Zertifikat mit mindestens 3072 Bit als öffentliches Recovery.cer bereitstellen. Den SHA-256-Fingerabdruck ohne Trennzeichen in NEOS.json eintragen. Der private Schlüssel verbleibt in der gesicherten IT-Verwahrung. Die Anwendung vergleicht den hinterlegten Fingerabdruck und die Gültigkeitsdauer. Eine vollständige PKI-Prüfung obliegt der IT.
 2. Data/NEOS.recovery enthält den mit RSA-OAEP-SHA256 umhüllten Schlüssel. Separat geschützt und gemeinsam mit der Zuordnung zur Sicherung archivieren. Lokal ist das Zertifikat optional. Ohne Wiederherstellungsdatei ist bei Verlust des Windows-Profils keine profilübergreifende Rücksicherung vorgesehen.
-3. Prozesse beenden. Unveränderten Originalordner und Sicherungen schützen. In einer getrennten, gleich konfigurierten Kopie die Sicherung nach Data/NEOS.db kopieren. Im gleichen Profil die zugehörige NEOS.key mitkopieren. Für den Profilwechsel stattdessen NEOS.recovery mitkopieren und keine vorhandene NEOS.key ersetzen. Zugehöriges Zertifikat mit privatem Schlüssel muss im persönlichen Zertifikatsspeicher des Wiederherstellungskontos verfügbar sein. NEOS.exe --recover ausführen. Die IT muss den Vorgang mit einer isolierten Kopie erproben und die anschließende Verwahrung des privaten Schlüssels sicherstellen.
+3. Nur Einzelplatz. Für Peer-Kopien ist das folgende Verfahren nicht freigegeben. Prozesse beenden. Unveränderten Originalordner und Sicherungen schützen. In einer getrennten, gleich konfigurierten Kopie die Sicherung nach Data/NEOS.db kopieren. Im gleichen Profil die zugehörige NEOS.key mitkopieren. Für den Profilwechsel stattdessen NEOS.recovery mitkopieren und keine vorhandene NEOS.key ersetzen. Zugehöriges Zertifikat mit privatem Schlüssel muss im persönlichen Zertifikatsspeicher des Wiederherstellungskontos verfügbar sein. NEOS.exe --recover ausführen. Die IT muss den Vorgang mit einer isolierten Kopie erproben und die anschließende Verwahrung des privaten Schlüssels sicherstellen.
 4. Neu starten. Patienten-, Termin-, Geräte- und Plananzahl sowie Stichproben und Protokollstand gegen die Sicherungsdokumentation prüfen. Vor einer produktiven Nutzung müssen Rücksicherungszeit, Datenverlustfenster und Ausfallverfahren verbindlich festgelegt und erprobt sein.
 
 ### Diagnose

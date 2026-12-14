@@ -42,7 +42,7 @@ partial class Store : IDisposable
             Cmd(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"))).ExecuteNonQuery();
             foreach (var t in Read("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").Select(x => x["name"]))
                 fields[t] = Read($"PRAGMA table_info([{t}])").Select(x => x["name"]).Skip(1).ToArray();
-            fields.Remove("PeerDraft"); if (fields.Remove("PeerLog")) { peer = true; }
+            fields.Remove("PeerIssue"); fields.Remove("PeerDraft"); if (fields.Remove("PeerLog")) { peer = true; }
             if (!peer && Read("SELECT * FROM Stamm").Count == 0 && Read("SELECT 1 FROM Protokoll WHERE Tabelle='Stamm' LIMIT 1").Count == 0) Run(new(Revision(), Defaults(), "write"), "System", "Admin");
         }
         catch { db.Dispose(); throw; }
@@ -59,7 +59,7 @@ partial class Store : IDisposable
         return rows;
     }
     long Revision() => peer ? Tip().Index : Convert.ToInt64(Cmd("SELECT ifnull(max(id),0) FROM Protokoll").ExecuteScalar());
-    public Reply Run(Request q, string user, string role, Entry entry = null, long? draftId = null)
+    public Reply Run(Request q, string user, string role, Entry entry = null, long? draftId = null, bool incoming = false)
     {
         lock (db)
         {
@@ -89,12 +89,12 @@ partial class Store : IDisposable
             }
             using var tx = db.BeginTransaction(); current = tx;
             var rev = Revision(); List<string> ids = new(); List<Delta> updates = new();
-            if (peer && q.Action == "write" && (entry == null || entry.Parent != Tip().Hash || entry.Index != rev + 1 || !entry.Valid(q, user, role))) throw new InvalidOperationException("Abweichende Peer-Historie.");
+            if (peer && q.Action == "write" && (Blocked || entry == null || !incoming && (entry.Parent != Tip().Hash || entry.Index != rev + 1) || !entry.Valid(q, user, role))) throw new InvalidOperationException("Abweichende Peer-Historie.");
             if (q.Action == "write")
 
             {
                 if (role == "Lesen") throw new InvalidOperationException("Nur Leserecht.");
-                if (q.Revision != rev) throw new InvalidOperationException("Zwischenzeitliche Änderung. Bitte neu laden und Eingabe prüfen.");
+                if (!incoming && q.Revision != rev) throw new InvalidOperationException("Zwischenzeitliche Änderung. Bitte neu laden und Eingabe prüfen.");
                 if (q.Changes == null || q.Changes.Count is < 1 or > 2000) throw new InvalidOperationException("Ungültige Transaktionsgröße.");
                 foreach (var op in q.Changes)
                 {
@@ -104,17 +104,32 @@ partial class Store : IDisposable
                     string id = op.Before?.Id;
                     Row previous = null;
                     if (id != null) { long key = long.Parse(id); previous = Read($"SELECT * FROM [{t}] WHERE id={key}").Single(); }
+                    if (incoming && previous != null)
+                    {
+                        foreach (var field in cols)
+                        {
+                            if (!op.Before.ContainsKey(field) && Policy.Limited(role) && Policy.Sensitive(field)) continue;
+                            if (previous.V(field) == op.Before.V(field)) continue;
+                            if (op.After != null && previous.V(field) == op.After.V(field)) continue;
+                            if (op.After != null && t == "Aufgabe" && field is ("Beschreibung" or "Bemerkung") && op.After.V(field) == op.Before.V(field))
+                            {
+                                continue;
+                            }
+                            throw new InvalidOperationException("Konkurrierende Änderung");
+                        }
+                    }
                     if (previous != null && t == "Termin" && previous.V("Status") is "Läuft" or "Erledigt" && op.After == null) throw new InvalidOperationException("Laufende und erledigte Termine sind geschützt.");
                     if (op.After == null) Cmd($"DELETE FROM [{t}] WHERE id=@p0", id).ExecuteNonQuery();
                     else
                     {
-                        var vals = cols.Select(k => { var v = op.After.V(k); return v.StartsWith("$ref:") && k.EndsWith("Id") ? ids[int.Parse(v[5..])] : v; }).ToArray();
+                        var vals = cols.Select(k => { var v = incoming && previous != null && t == "Aufgabe" && k is ("Beschreibung" or "Bemerkung") && op.After.V(k) == op.Before.V(k) ? previous.V(k) : op.After.V(k); return v.StartsWith("$ref:") && k.EndsWith("Id") ? ids[int.Parse(v[5..])] : v; }).ToArray();
                         var normalized = new Row(); for (int i = 0; i < cols.Length; i++) normalized[cols[i]] = vals[i];
                         Policy.Normalize(t, normalized, previous, role);
                         vals = cols.Select(k => normalized[k]).ToArray();
                         if (id == null)
                         {
                             var names = string.Join(",", cols.Select(k => "[" + k + "]")); var pars = string.Join(",", cols.Select((k, i) => "@p" + i));
+                            if (peer) { names = "id," + names; pars = entry.RowKey(ids.Count) + "," + pars; }
                             id = Cmd($"INSERT INTO [{t}] ({names}) VALUES ({pars}); SELECT last_insert_rowid()", vals).ExecuteScalar().ToString();
                         }
                         else
@@ -149,7 +164,7 @@ partial class Store : IDisposable
                 }
                 Audit(user, "Export", q.Project, "", JsonSerializer.Serialize(new { Anfrage = q.Context, AnzahlKennungen = ids.Count, Stand = rev }));
             }
-            if (peer && q.Action == "write") Cmd("INSERT INTO PeerLog(id,Hash,Payload) VALUES(@p0,@p1,@p2)", entry.Index.ToString(), entry.Hash, JsonSerializer.Serialize(entry)).ExecuteNonQuery();
+            if (peer && q.Action == "write") Cmd("INSERT INTO PeerLog(id,Hash,Payload,Source,Sequence) VALUES(@p0,@p1,@p2,@p3,@p4)", (rev + 1).ToString(), entry.Hash, JsonSerializer.Serialize(entry), entry.Device, entry.Sequence.ToString()).ExecuteNonQuery();
             long next = Revision(); State data = null;
             if (q.Action == "read" && next != q.Revision)
             {

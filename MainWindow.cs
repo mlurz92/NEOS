@@ -123,7 +123,7 @@ partial class MainWindow : Form
             var r = Program.Call(new(revision, changes, "write")); ids = r.Ids;
             if (r.Role != role || r.Updates == null) { Reload(); BeginInvoke(Render); return false; }
             Schedule.Apply(state, visits, r.Updates); revision = r.Revision;
-            Status("Gespeichert   ·   " + DateTime.Now.ToString("T")); return true;
+            Status((Program.Network == null ? "Gespeichert" : "Lokal gespeichert · Abgleich offen") + "   ·   " + DateTime.Now.ToString("T")); return true;
         }
         catch (Unsent failure)
         {

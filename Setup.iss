@@ -1,7 +1,7 @@
 [Setup]
 AppId=NEOS.Preview
 AppName=NEOS Preview
-AppVersion=1.1.0-preview.6
+AppVersion=1.1.0-preview.7
 DefaultDirName={localappdata}\Programs\NEOS-Preview
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -9,7 +9,7 @@ DisableProgramGroupPage=yes
 SetupIconFile=Assets\icon.ico
 UninstallDisplayIcon={app}\NEOS.exe
 OutputDir=.
-OutputBaseFilename=NEOS_Setup_1.1.0-preview.6_win-x64
+OutputBaseFilename=NEOS_Setup_1.1.0-preview.7_win-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern

@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 static class Vault
 {
     const string KeyFile = "Data/NEOS.key", Recovery = "Data/NEOS.recovery", Database = "Data/NEOS.db";
-    static byte[] Purpose => Encoding.UTF8.GetBytes(File.Exists("Data/Peer.key") ? "NEOS/v2/peer" : Program.Local ? "NEOS/v2/database" : "NEOS/v2/server");
+    static byte[] Purpose => Encoding.UTF8.GetBytes(File.Exists("Data/Peer.key") ? "NEOS/v2/peer" : "NEOS/v2/database");
     static void NewFile(string path, byte[] bytes)
     {
         using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -13,7 +13,6 @@ static class Vault
     public static Store Open(Config config, string[] args)
     {
         Directory.CreateDirectory("Data");
-        bool server = config.Mode == "server";
         if (File.Exists(Database) && (new FileInfo(Database).Length < 100 || Header(Database).SequenceEqual("SQLite format 3\0"u8.ToArray()))) throw new InvalidOperationException("Alte oder beschädigte Datenbank. Keine Änderungen durchgeführt. In einem neuen Ordner starten.");
         byte[] key = null;
         try
@@ -37,9 +36,8 @@ static class Vault
             else
             {
                 if (File.Exists(Database) || File.Exists(Recovery) || Directory.Exists("Data/Sicherungen")) throw new InvalidOperationException("Schlüssel fehlt. Wiederherstellung erforderlich.");
-                if (server && !args.Contains("--initialize")) throw new InvalidOperationException("Serverbestand fehlt. Initialisierung durch IT erforderlich.");
                 key = RandomNumberGenerator.GetBytes(32);
-                if (server || config.RecoveryFingerprint != "")
+                if (config.RecoveryFingerprint != "")
                 {
                     using var cert = X509CertificateLoader.LoadCertificateFromFile("Recovery.cer");
                     if (!cert.GetCertHashString(HashAlgorithmName.SHA256).Equals(config.RecoveryFingerprint, StringComparison.OrdinalIgnoreCase) || cert.NotBefore > DateTime.Now || cert.NotAfter < DateTime.Now) throw new InvalidOperationException("Wiederherstellungszertifikat prüfen.");

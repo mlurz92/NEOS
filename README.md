@@ -1,4 +1,4 @@
-# NEOS 1.1 Preview 6 · Portable Testversion
+# NEOS 1.1 Preview 7 · Portable Testversion
 
 ## Neu · Serverloser Modus
 
@@ -18,11 +18,11 @@ Nur fiktive Testdaten verwenden. Keine klinische Freigabe. Die Dateien sind unsi
 Vor Installation SHA256SUMS.txt prüfen. Setup übernimmt keine portable Datenbank. Die Deinstallation belässt selbst erzeugte Daten im Benutzerprofil.
 
 
-[Windows-Pre-Release und Prüfsummen](https://github.com/mlurz92/NEOS/releases/tag/v1.1.0-preview.6) · [Prüfstand](TESTSTATUS.md) · [IT-Betrieb](TECHNIK.md)
+[Windows-Pre-Release und Prüfsummen](https://github.com/mlurz92/NEOS/releases/tag/v1.1.0-preview.7) · [Prüfstand](TESTSTATUS.md) · [IT-Betrieb](TECHNIK.md)
 
 ## Schnellstart
 
-1. NEOS_Portable_1.1.0-preview.6_win-x64.zip vollständig in einen beschreibbaren lokalen Ordner entpacken. Keine gemeinsame Netzwerkfreigabe verwenden.
+1. NEOS_Portable_1.1.0-preview.7_win-x64.zip vollständig in einen beschreibbaren lokalen Ordner entpacken. Keine gemeinsame Netzwerkfreigabe verwenden.
 2. NEOS.exe doppelt anklicken. Die mitgelieferte .NET-Laufzeit bleibt im Programmordner. SQLCipher ist enthalten. Das lokale Windows-Profil schützt den Schlüssel. Vor einem Profilwechsel die Hinweise zur Wiederherstellung lesen. Ältere Klartextdatenbanken werden abgelehnt.
 3. In der Übersicht „Fiktive Testdaten laden“ wählen. Es entstehen zwölf Termine am gewählten Datum. Die Testdaten sind optional. In einem leeren Bestand kann man direkt mit der Eingabe beginnen.
 4. Eine Zelle ändern und mit Tab verlassen. Die Fußzeile bestätigt eine Speicherung. Bei Fehlermeldung den Datenstand über „Neu laden“ prüfen. Eine Änderung nach der anderen abschließen.
@@ -42,7 +42,7 @@ Die EXE ist unsigniert. Bei einer Sperre durch die IT das Paket prüfen lassen. 
 - Dienstplanung zeigt den ausgewählten Monat. Kürzel per Texteingabe setzen. Einstellungen → Dienst regelt Farben und Bezeichnungen. Die Summe zählt belegte Tage außer Frei, Urlaub und Krank. Doppelte identische Dienste am selben Tag lösen eine Rückfrage aus.
 - Aufgaben über Frist, Personal und Priorität organisieren. Abgelaufene offene Fristen werden rot markiert. Erledigte Einträge verbleiben in der Tabelle. Filter Status=Erledigt zeigt das Archiv. Rechtsklick auf eine Aufgabe erzeugt eine Serie von bis zu 52 einzelnen Aufgaben. Termine mit gleicher Bezeichnung, Person und Frist werden ausgelassen.
 - Einstellungen enthalten Stammdaten, Vorlage und für Administratoren bis zu 500 Änderungs- und 500 Zugriffseinträge nach dem Neuladen. Farben als sechsstellige RGB-Hexwerte eintragen, z. B. B7DEFB. Bei neuen Stammdaten den Namen zuerst eintragen. Rückwirkendes Umbenennen gespeicherter Werte erfolgt nicht.
-- Die vollständige Ausgabe ist auf den lokalen Testmodus beschränkt. Im Netz steht nur die pseudonymisierte Kohorte für Arzt und Admin zur Verfügung. Ausgabe bezieht sich auf die zuletzt aktive Tabelle. Vorher in die gewünschte Tabelle klicken. Excel schreibt Textzellen, CSV verwendet UTF-8 und Semikolon. Für PDF den Windows-Drucker „Microsoft Print to PDF“ auswählen und in der Vorschau drucken. Breite Tabellen werden spaltenweise aufgeteilt. Sehr lange Zelltexte können im Druck gekürzt werden.
+- Die vollständige Ausgabe ist auf den lokalen Testmodus beschränkt. Im Peer-Test sind Exporte gesperrt. Ausgabe bezieht sich auf die zuletzt aktive Tabelle. Vorher in die gewünschte Tabelle klicken. Excel schreibt Textzellen, CSV verwendet UTF-8 und Semikolon. Für PDF den Windows-Drucker „Microsoft Print to PDF“ auswählen und in der Vorschau drucken. Breite Tabellen werden spaltenweise aufgeteilt. Sehr lange Zelltexte können im Druck gekürzt werden.
 
 ## Auswertungen
 

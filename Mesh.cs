@@ -4,7 +4,7 @@ using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 record Node(string Address, int Port, string Fingerprint, string Account, string Role);
-record Packet(string Group, string Op, Head Head = null, Entry Item = null);
+record Packet(string Group, string Op, Head Head = null, Entry Item = null, string[] Known = null);
 sealed class Unsent(string reason) : Exception(reason) { }
 sealed class Mesh : IDisposable
 {
@@ -25,24 +25,32 @@ sealed class Mesh : IDisposable
     readonly X509Certificate2 cert;
     readonly string group;
     readonly TcpListener listener;
-    readonly SemaphoreSlim gate = new(1), slots = new(16);
+    readonly SemaphoreSlim gate = new(1), slots = new(32);
     readonly CancellationTokenSource stop = new();
     public volatile string Status = "P2P · Abgleich ausstehend";
+    static IPAddress BindAddress(string value)
+    {
+        if (IPAddress.TryParse(value, out var literal)) return literal;
+        var local = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).ToHashSet();
+        return Dns.GetHostAddresses(value).FirstOrDefault(local.Contains) ?? throw new InvalidOperationException("Der eigene DNS-Name zeigt auf keine lokale Adresse.");
+    }
     public static string Pin(X509Certificate c) => c.GetCertHashString(HashAlgorithmName.SHA256);
     public Mesh(Store store, Node[] nodes, X509Certificate2 identity, string account, bool initialize)
     {
-        if (nodes == null || nodes.Length < 2 || nodes.Length > 12 || nodes.Any(n => n.Port is < 1 or > 65535 || !IPAddress.TryParse(n.Address, out _) || string.IsNullOrWhiteSpace(n.Account) || n.Fingerprint.Length != 64 || !n.Fingerprint.All(Uri.IsHexDigit) || n.Role is not ("Admin" or "Arzt" or "Planung" or "Lesen")) || nodes.Select(n => n.Fingerprint).Distinct().Count() != nodes.Length || nodes.Select(n => (n.Address, n.Port)).Distinct().Count() != nodes.Length)
-            throw new InvalidOperationException("Peer-Liste prüfen (2–12 eindeutige Teilnehmer).");
+        if (nodes != null) nodes = nodes.Select(n => n.Port == 0 ? n with { Port = 47650 } : n).ToArray();
+        if (nodes == null || nodes.Length < 2 || nodes.Length > 20 || nodes.Any(n => n.Port is < 1 or > 65535 || Uri.CheckHostName(n.Address) == UriHostNameType.Unknown || string.IsNullOrWhiteSpace(n.Account) || n.Fingerprint.Length != 64 || !n.Fingerprint.All(Uri.IsHexDigit) || n.Role is not ("Admin" or "Arzt" or "Planung" or "Lesen")) || nodes.Select(n => n.Fingerprint).Distinct().Count() != nodes.Length || nodes.Select(n => (n.Address, n.Port)).Distinct().Count() != nodes.Length)
+            throw new InvalidOperationException("Peer-Liste prüfen (2–20 eindeutige Teilnehmer).");
         db = store; cert = identity;
         me = nodes.Single(n => n.Fingerprint == Pin(cert));
         if (!me.Account.Equals(account, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Falsches Windows-Konto.");
         others = nodes.Where(n => n != me).ToArray();
-        group = Entry.Digest("NEOS-Peer-1/" + JsonSerializer.Serialize(nodes.OrderBy(n => n.Fingerprint, StringComparer.Ordinal)));
+        group = Entry.Digest("NEOS-Peer-7/" + JsonSerializer.Serialize(nodes.OrderBy(n => n.Fingerprint, StringComparer.Ordinal)));
         members = nodes;
         db.Enroll(group, me.Fingerprint, initialize);
         db.VerifyChain(nodes);
-        group = Entry.Digest("NEOS-Wire-5/" + group);
-        listener = new(IPAddress.Parse(me.Address), me.Port);
+        group = Entry.Digest("NEOS-Wire-7/" + group);
+        listener = new(BindAddress(me.Address), me.Port);
     }
     public Task Initial { get; private set; } = Task.CompletedTask;
     public void Start(bool poll = true)
@@ -61,7 +69,7 @@ sealed class Mesh : IDisposable
             await Initial.ConfigureAwait(false);
             while (!stop.IsCancellationRequested)
             {
-                await Task.Delay(12000, stop.Token).ConfigureAwait(false);
+                await pending.WaitAsync(12000, stop.Token).ConfigureAwait(false);
                 Sync();
             }
         }
@@ -92,10 +100,10 @@ sealed class Mesh : IDisposable
     }
     SslStream Connect(Node node)
     {
-        var c = new TcpClient { SendTimeout = 5000, ReceiveTimeout = 5000 };
+        var c = new TcpClient(IPAddress.TryParse(node.Address, out var addr) ? addr.AddressFamily : AddressFamily.InterNetwork) { SendTimeout = 5000, ReceiveTimeout = 5000 };
         try
         {
-            c.ConnectAsync(IPAddress.Parse(node.Address), node.Port).WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+            c.ConnectAsync(node.Address, node.Port).WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
             var s = new SslStream(c.GetStream(), false, (_, x, _, _) => Live(x) && Pin(x) == node.Fingerprint, (_, _, _, _, _) => cert);
             s.AuthenticateAsClient(new SslClientAuthenticationOptions { TargetHost = "neos-peer", ClientCertificates = new X509CertificateCollection { cert }, AllowTlsResume = false });
             if (!s.IsMutuallyAuthenticated) throw new IOException(); return s;
@@ -108,31 +116,23 @@ sealed class Mesh : IDisposable
         using var s = new SslStream(c.GetStream(), false, (_, x, _, _) => Live(x) && others.Any(n => n.Fingerprint == Pin(x)));
         s.AuthenticateAsServer(new SslServerAuthenticationOptions { ServerCertificate = cert, ClientCertificateRequired = true, AllowTlsResume = false });
         if (!s.IsMutuallyAuthenticated) return;
-        var source = others.Single(n => n.Fingerprint == Pin(s.RemoteCertificate));
         var p = Read(s);
-        if (p.Op == "pull")
-        {
-            if (p.Head.Index > db.Tip().Index) { Send(s, new(group, "behind")); return; }
-            Send(s, new(group, "next", null, db.Next(p.Head))); return;
-        }
-        if (p.Op != "reserve" || !gate.Wait(0)) return;
-        try
-        {
-            if (p.Head != db.Tip()) return;
-            Send(s, new(group, "ready", p.Head));
-            var op = Read(s);
-            if (op.Op != "commit" || op.Item.Actor != source.Account || op.Item.Role != source.Role || op.Item.Write.Action != "write") return;
-            op.Item.Verify(new[] { source }); db.Apply(op.Item); Send(s, new(group, "done", db.Tip()));
-        }
-        finally { gate.Release(); }
+        if (p.Op != "pull" || p.Known == null) return;
+        var head = db.Tip();
+        Send(s, new(group, "next", head, db.Missing(p.Known)));
+        if (!Blocked && p.Known.Length > head.Index) Wake();
     }
+    public bool Blocked => db.Blocked;
+    public List<Row> Issues() => db.Issues();
+    readonly SemaphoreSlim pending = new(0, 1);
+    void Wake() { try { pending.Release(); } catch (SemaphoreFullException) { } }
     public void Sync() => SyncCore(false);
     void SyncCore(bool initial)
     {
         if (!gate.Wait(initial ? Timeout.Infinite : 0)) return;
         try
         {
-            foreach (var node in others)
+            Parallel.ForEach(others, new ParallelOptions { MaxDegreeOfParallelism = 6 }, node =>
             {
                 var last = contacts.GetValueOrDefault(node).Last;
                 try
@@ -142,22 +142,21 @@ sealed class Mesh : IDisposable
                     {
                         var tip = db.Tip();
                         using var s = Connect(node);
-                        Send(s, new(group, "pull", tip));
+                        Send(s, new(group, "pull", tip, null, db.Known()));
                         var p = Read(s); last = DateTime.Now;
                         if (p.Op == "behind") { contacts[node] = ("Gegenstelle zurück", last, null); break; }
                         if (p.Op != "next") throw new InvalidDataException();
-                        if (p.Item == null) { contacts[node] = ("Gleichstand", last, tip); break; }
-                        p.Item.Verify(members);
-                        db.Apply(p.Item);
+                        if (p.Item == null) { contacts[node] = (p.Head == db.Tip() ? "Gleichstand" : "Gegenstelle zurück", last, p.Head); break; }
+                        db.Receive(p.Item, members);
                     }
                 }
                 catch (InvalidDataException) { contacts[node] = ("Journal prüfen", last, null); }
                 catch (System.Security.Authentication.AuthenticationException) { contacts[node] = ("TLS prüfen", last, null); }
                 catch (Exception) { contacts[node] = ("Verbindung prüfen", last, null); }
-            }
+            });
             var final = db.Tip();
             int ok = others.Count(n => contacts.GetValueOrDefault(n).At == final);
-            Status = ok == others.Length ? "P2P · zuletzt abgeglichen" : "P2P · Abgleich offen " + ok + "/" + others.Length;
+            Status = Blocked ? "P2P · KONFLIKT · Schreiben gesperrt" : ok == others.Length ? "P2P · zuletzt abgeglichen" : "P2P · Abgleich offen " + ok + "/" + others.Length;
         }
         finally { gate.Release(); }
     }
@@ -188,30 +187,14 @@ sealed class Mesh : IDisposable
     {
         if (q.Action == "export") throw new InvalidOperationException("Export im Peer-Test gesperrt.");
         if (q.Action != "write") return db.Run(q, me.Account, me.Role);
-        if (!gate.Wait(0)) throw new Unsent("Abgleich läuft. Neu laden und erneut prüfen.");
-        var links = new List<SslStream>(); bool saved = false;
-        try
-        {
-            var tip = db.Tip(); if (q.Revision != tip.Index) throw new Unsent("Geänderter Datenstand. Bitte neu laden."); var e = new Entry(tip.Index + 1, tip.Hash, me.Account, me.Role, q).Sign(cert);
-            var packet = new Packet(group, "commit", null, e);
-            if (JsonSerializer.SerializeToUtf8Bytes(packet).Length > 4194304) throw new InvalidOperationException("Änderung zu groß.");
-            foreach (var node in others)
-            {
-                var s = Connect(node); links.Add(s); Send(s, new(group, "reserve", tip)); var p = Read(s);
-                if (p.Op != "ready" || p.Head != tip) throw new IOException();
-            }
-            var result = db.Apply(e, draftId); saved = true;
-            foreach (var s in links) Send(s, packet);
-            foreach (var s in links) { var p = Read(s); if (p.Op != "done" || p.Head != db.Tip()) throw new IOException(); }
-            foreach (var node in others) contacts[node] = ("Bestätigt", DateTime.Now, db.Tip()); Status = "P2P · alle bestätigt"; return result;
-        }
-        catch (Exception ex) when (saved || ex is not InvalidOperationException)
-        {
-            Status = "P2P · Abgleich offen";
-            if (!saved) throw new Unsent("Keine gemeinsame Schreibfreigabe. Teilnehmer und Stand prüfen.");
-            throw new InvalidOperationException(saved ? "Lokal gespeichert, Bestätigung fehlt. Nicht erneut eingeben. Stand neu laden." : "Nicht gespeichert. Alle Teilnehmer müssen erreichbar, frei und synchron sein.", ex);
-        }
-        finally { try { foreach (var s in links) s.Dispose(); } finally { gate.Release(); } }
+        if (Blocked) throw new Unsent("Konflikt gesichert. Schreiben gesperrt.");
+        if (q.Changes.Any(x => x.Table == "Stamm")) throw new InvalidOperationException("Stammdatenänderungen in dieser Peer-Testgruppe gesperrt.");
+        var entry = db.CreateEntry(q, me, cert);
+        if (JsonSerializer.SerializeToUtf8Bytes(entry).Length > 3900000) throw new InvalidOperationException("Transaktion zu groß.");
+        var result = db.Apply(entry, draftId);
+        Status = "P2P · lokal gespeichert · Abgleich offen";
+        Wake();
+        return result;
     }
     public void Dispose() { stop.Cancel(); listener.Stop(); gate.Wait(); gate.Release(); }
 }

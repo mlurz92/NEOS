@@ -13,7 +13,7 @@ partial class MainWindow
         {
             var items = state["Stamm"].Where(r => r.V("Gruppe") == group && FitsFilter(r)).OrderBy(x => int.TryParse(x.V("Position"), out int i) ? i : 999);
             string fields = "Name Position Farbe Details Inaktiv";
-            var g = role == "Admin" ? Standard("Stamm", fields, items, () => Row.Of("Gruppe", group)) : Grid(fields, items);
+            var g = role == "Admin" && Program.Network == null ? Standard("Stamm", fields, items, () => Row.Of("Gruppe", group)) : Grid(fields, items);
             Tab(tabs, group, g);
         }
         if (role == "Admin")
@@ -24,6 +24,11 @@ partial class MainWindow
         }
         if (Program.Network is Mesh network)
         {
+            if (network.Blocked)
+            {
+                Tab(tabs, "Konflikte · Schreibsperre", Grid("Bereich Ursprung Kennung", network.Issues()));
+                Tool("Konflikte", () => tabs.SelectedIndex = tabs.TabCount - 3, true);
+            }
             var overview = Grid("Adresse Konto Rolle Zustand Kontakt Revision Fingerabdruck", network.Overview());
             Tab(tabs, "Peer-Synchronisation", overview);
             void ShowPeers() { tabs.SelectedTab = (TabPage)overview.Parent; }
@@ -84,7 +89,7 @@ partial class MainWindow
                 try
                 {
                     network.Retry(long.Parse(r.Id), revision);
-                    Reload(); Render(); Status("Entwurf von allen Teilnehmern bestätigt.");
+                    Reload(); Render(); Status("Entwurf lokal gespeichert · Abgleich ausstehend");
                 }
                 catch (Exception err) { Program.Error(err); Reload(); Render(); }
             });

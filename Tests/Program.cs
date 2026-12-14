@@ -137,7 +137,8 @@ var identities = Enumerable.Range(0, 3).Select(i =>
 {
     using var rsa = System.Security.Cryptography.RSA.Create(2048);
     var req = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=neos-peer", rsa, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
-    return req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddDays(1));
+    using var temporary = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddDays(1));
+    return System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(temporary.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx), "", System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.UserKeySet);
 }).ToArray();
 var nodes = identities.Select((x, i) => new Node("127.0.0.1", 38251 + i, Mesh.Pin(x), "User" + i, "Admin")).ToArray();
 var stores = nodes.Select((_, i) => new Store(Path.Combine(dir, "node" + i + ".db"), Guid.NewGuid().ToString("N"))).ToArray();

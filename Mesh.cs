@@ -41,7 +41,7 @@ sealed class Mesh : IDisposable
             TcpClient c;
             try { c = await listener.AcceptTcpClientAsync(stop.Token); } catch when (stop.IsCancellationRequested) { return; }
             if (!slots.Wait(0)) { c.Dispose(); continue; }
-            _ = Task.Run(() => { using (c) try { Serve(c); } catch (Exception) {/* Closed or rejected connection. */} finally { slots.Release(); } });
+            _ = Task.Run(() => { using (c) try { Serve(c); } catch (Exception ex) { System.Diagnostics.Trace.WriteLine(ex.GetType().Name); } finally { slots.Release(); } });
         }
     }
     static bool Live(X509Certificate c) => c is X509Certificate2 x && DateTime.Now >= x.NotBefore && DateTime.Now <= x.NotAfter;
@@ -64,7 +64,7 @@ sealed class Mesh : IDisposable
         {
             c.ConnectAsync(IPAddress.Parse(node.Address), node.Port).WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
             var s = new SslStream(c.GetStream(), false, (_, x, _, _) => Live(x) && Pin(x) == node.Fingerprint, (_, _, _, _, _) => cert);
-            s.AuthenticateAsClient("neos-peer", new X509CertificateCollection { cert }, System.Security.Authentication.SslProtocols.None, false);
+            s.AuthenticateAsClient(new SslClientAuthenticationOptions { TargetHost = "neos-peer", ClientCertificates = new X509CertificateCollection { cert }, AllowTlsResume = false });
             if (!s.IsMutuallyAuthenticated) throw new IOException(); return s;
         }
         catch { c.Dispose(); throw; }
@@ -73,7 +73,7 @@ sealed class Mesh : IDisposable
     {
         c.SendTimeout = c.ReceiveTimeout = 8000;
         using var s = new SslStream(c.GetStream(), false, (_, x, _, _) => Live(x) && others.Any(n => n.Fingerprint == Pin(x)));
-        s.AuthenticateAsServer(cert, true, System.Security.Authentication.SslProtocols.None, false);
+        s.AuthenticateAsServer(new SslServerAuthenticationOptions { ServerCertificate = cert, ClientCertificateRequired = true, AllowTlsResume = false });
         if (!s.IsMutuallyAuthenticated) return;
         var source = others.Single(n => n.Fingerprint == Pin(s.RemoteCertificate));
         var p = Read(s);
@@ -139,7 +139,7 @@ sealed class Mesh : IDisposable
         catch (Exception ex) when (saved || ex is not InvalidOperationException)
         {
             Status = "P2P · Abgleich offen";
-            throw new InvalidOperationException(saved ? "Lokal gespeichert, Bestätigung fehlt. Nicht erneut eingeben. Stand neu laden." : "Nicht gespeichert. Alle Teilnehmer müssen erreichbar, frei und synchron sein.");
+            throw new InvalidOperationException(saved ? "Lokal gespeichert, Bestätigung fehlt. Nicht erneut eingeben. Stand neu laden." : "Nicht gespeichert. Alle Teilnehmer müssen erreichbar, frei und synchron sein.", ex);
         }
         finally { foreach (var s in links) s.Dispose(); gate.Release(); }
     }

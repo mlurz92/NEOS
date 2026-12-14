@@ -36,12 +36,12 @@ Console.WriteLine("OK: JSON, Rollen, aktualisierte Patientendaten, CSV-Schutz");
 string path=Path.Combine(dir,"test.db");
 Reject(()=>{using var wrong=new Store(path,new string('X',64));});
 foreach(var file in Directory.GetFiles(dir,"*.db",SearchOption.AllDirectories)){
- var raw=System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(file));
+ using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);var bytes=new byte[stream.Length];stream.ReadExactly(bytes);var raw=System.Text.Encoding.Latin1.GetString(bytes);
  Check(!raw.StartsWith("SQLite format 3")&&!raw.Contains("Testperson")&&!raw.Contains("DEMO-"));
 }
 Console.WriteLine("OK: Schlüsselprüfung und verschlüsselte Hauptdatei/Sicherung");
 var restricted=Run(new(-1),"Planung");
-Check(new[]{"Protokoll","Device","Wert","Team","Abfrage"}.All(k=>restricted.Data[k].Count==0));
+Check(new[]{"Protokoll","Zugriff","Device","Wert","Team","Abfrage"}.All(k=>restricted.Data[k].Count==0));
 Check(!restricted.Data["Fall"][0].ContainsKey("Diagnose"));
 var limited=restricted.Data["Fall"][0];
 var result=Run(new(restricted.Revision,new(){new("Fall",limited,new Row(limited){["Station"]="Test"})},"write"),"Planung");

@@ -97,6 +97,18 @@ partial class MainWindow
                     cell.Style.BackColor = Tint(Master("Dienst").FirstOrDefault(x => x.V("Name") == v)?.V("Farbe") ?? "", Color.White);
                 }
                 if (empty && fresh != null && r.Id != "") Append(fresh());
+                if (r.ContainsKey("fallId") && key is "Datum" or "Bereich" or "Zeit" or "Minuten" or "Personal" or "Status"){
+                    Schedule.Mark(visits,state["Team"]);
+                    var now=visits.ToDictionary(x=>x.Id);
+                    foreach(var existing in grids.Where(x=>!x.IsDisposed&&x.Columns.Contains("Zeit"))){
+                        foreach(DataGridViewRow l in existing.Rows){
+                            if(l.Tag is not Row current||!current.ContainsKey("fallId")||!now.TryGetValue(current.Id,out var src))continue;
+                            l.Cells["Zeit"].Style.BackColor=src.V("Konflikt")==""?Color.Empty:C("ffc6bd");
+                            l.Cells["Zeit"].ToolTipText=src.V("Konflikt");
+                        }
+                    }
+                    if(now.TryGetValue(r.Id,out var selected)&&selected.V("Konflikt")!="")Status("Gespeichert   ·   "+selected.V("Konflikt"));
+                }
             }
             catch (Exception ex) { cell.Value = old; Program.Error(ex); }
             finally { busy = false; }

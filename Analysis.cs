@@ -19,7 +19,7 @@ partial class MainWindow
         if (role == "Admin")
         {
             Tab(tabs, "Protokoll", Grid("UTC Benutzer Tabelle Schlüssel Vorher Nachher", state["Protokoll"].Where(FitsFilter)));
-            Tool("Sicherung", () => { Program.Call(new(-1, null, "backup")); Reload(); Render(); Status("Sicherung erstellt und geprüft."); }, true);
+            Tab(tabs,"Zugriffe",Grid("UTC Benutzer Rolle Vorgang Stand",state["Zugriff"].Where(FitsFilter)));Tool("Sicherung", () => { Program.Call(new(-1, null, "backup")); Reload(); Render(); Status("Sicherung erstellt und geprüft."); }, true);
             if (Program.Local && visits.Count == 0) Tool("Testdaten", Seed);
         }
         Status("Farbe als sechsstelliger HEX-Wert ohne #     ·     Inaktiv = Ja zum Ausblenden     ·     Änderungen gelten beim nächsten Laden");

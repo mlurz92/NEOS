@@ -66,22 +66,28 @@ class Store : IDisposable
                 if (role != "Admin") throw new Exception("Nur Administration.");
                 string dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(db.DataSource)), "Sicherungen"); Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff") + ".db");
-                using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path,Password=password, Pooling = false }.ToString()); target.Open(); db.BackupDatabase(target);
+                string temp=path+".partial";
+                try{
+                using(var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = temp,Password=password, Pooling = false }.ToString())){target.Open(); db.BackupDatabase(target);
                 target.Close();target.Open();
                 using var check = target.CreateCommand(); check.CommandText = "PRAGMA integrity_check"; if ((string)check.ExecuteScalar() != "ok") throw new Exception("Sicherung nicht intakt.");
-                Audit(user, "Sicherung", "", "", Path.GetFileName(path));
+                check.CommandText="PRAGMA foreign_key_check";using var reader=check.ExecuteReader();if(reader.Read())throw new InvalidOperationException("Inkonsistente Sicherung.");
+                }
+                File.Move(temp,path);Audit(user, "Sicherung", "", "", Path.GetFileName(path));
+                }catch{Audit(user,"Sicherung fehlgeschlagen","","","");throw;}
+                finally{if(File.Exists(temp))File.Delete(temp);}
             }
             using var tx = db.BeginTransaction(); current = tx;
             var rev = Revision(); List<string> ids = new(); List<Delta> updates=new();
             if (q.Action == "write")
             {
-                if (role == "Lesen") throw new Exception("Nur Leserecht.");
-                if (q.Revision != rev) throw new Exception("Zwischenzeitliche Änderung. Bitte neu laden und Eingabe prüfen.");
+                if (role == "Lesen") throw new InvalidOperationException("Nur Leserecht.");
+                if (q.Revision != rev) throw new InvalidOperationException("Zwischenzeitliche Änderung. Bitte neu laden und Eingabe prüfen.");
                 if(q.Changes==null||q.Changes.Count is <1 or >2000) throw new InvalidOperationException("Ungültige Transaktionsgröße.");
                 foreach (var op in q.Changes)
                 {
                     string t = op.Table;
-                    if (!fields.TryGetValue(t, out var cols))throw new InvalidOperationException("Tabelle unbekannt.");
+                    if (t is "Protokoll" or "Zugriff" || !fields.TryGetValue(t, out var cols))throw new InvalidOperationException("Tabelle unbekannt.");
                     Policy.CheckAccess(t,role,op);
                     string id = op.Before?.Id;
                     Row previous = null;
@@ -112,7 +118,9 @@ class Store : IDisposable
             }
             else if (q.Action == "export") { if(q.Revision!=rev)throw new InvalidOperationException("Stand geändert. Neu laden."); if (role is "Lesen" or "Planung") throw new Exception("Export gesperrt."); Audit(user, "Export", "", "", "Ausgabe angefordert"); }
             long next = Revision(); State data = null;
-            if (q.Action == "read" && next != q.Revision) { data = new(); foreach (string t in fields.Keys) data[t] = Policy.Hidden(t,role)?new():Read($"SELECT * FROM [{t}]" + (t == "Protokoll" ? " ORDER BY id DESC LIMIT 500" : "")).Select(x=>Policy.Project(t,x,role)).ToList(); }
+            if (q.Action == "read" && next != q.Revision) {
+                Cmd("INSERT INTO Zugriff(UTC,Benutzer,Rolle,Vorgang,Stand) VALUES (@p0,@p1,@p2,@p3,@p4)",DateTime.UtcNow.ToString("O"),user,role,"Bestand",next.ToString()).ExecuteNonQuery();
+                data = new(); foreach (string t in fields.Keys) data[t] = Policy.Hidden(t,role)?new():Read($"SELECT * FROM [{t}]" + (t is "Protokoll" or "Zugriff" ? " ORDER BY id DESC LIMIT 500" : "")).Select(x=>Policy.Project(t,x,role)).ToList(); }
             tx.Commit(); return new(next, data, role, "", ids.ToArray(),updates);
         }
     }

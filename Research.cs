@@ -41,10 +41,10 @@ static class Research
     }
     public static bool Fits(Row r, IEnumerable<Row> children, string filter)
     {
-        if(string.IsNullOrWhiteSpace(filter))return true;return filter.Split('|').Any(group =>
+        if(string.IsNullOrWhiteSpace(filter))return true;return filter.Split('|',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Any(group =>
         {
             var terms = group.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            foreach (var type in new[] { "Device", "Team", "Wert" })
+            if(terms.Length==0)return false;foreach (var type in new[] { "Device", "Team", "Wert" })
             {
                 var fields = terms.Where(x => x.StartsWith(type + ".", StringComparison.OrdinalIgnoreCase)).Select(x => x[(type.Length + 1)..]).ToArray();
                 if (fields.Length > 0 && !children.Any(c => c.V("_type") == type && fields.All(f => Match(c, f)))) return false;

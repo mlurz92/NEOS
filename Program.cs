@@ -68,7 +68,7 @@ static class Program
             if (args.Contains("--smoke")) { main.Shown += (s, e) => main.Smoke(); }
             Application.Run(main);
         }
-        catch (Exception e) { if (args.Contains("--smoke")) { Log(e); Environment.ExitCode = 1; } else Error(e); }
+        catch (Exception e) { if (args.Contains("--smoke")) { File.WriteAllText("smoke-failure.txt",e.ToString()); Log(e); Environment.ExitCode = 1; } else Error(e); }
         finally { db?.Dispose(); }
     }
 }

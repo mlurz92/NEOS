@@ -4,7 +4,7 @@ static class Policy
     public static bool Sensitive(string field)=>Clinical.Contains(field);
     public static bool Limited(string role) => role is "Lesen" or "Planung";
     public static bool Hidden(string table, string role) =>
-        (table=="Protokoll" && role!="Admin") || (Limited(role) && table is "Team" or "Device" or "Wert" or "Abfrage");
+        (table is "Protokoll" or "Zugriff" && role!="Admin") || (Limited(role) && table is "Team" or "Device" or "Wert" or "Abfrage");
     public static Row Project(string table, Row source, string role)
     {
         if(source==null || !Limited(role)) return source;

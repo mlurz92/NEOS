@@ -72,6 +72,7 @@ Check(racing.Count(t => t.Result != null) == 1);
 var view = Join(snapshot.Data).ToList();
 Schedule.Apply(snapshot.Data, view, racing.Single(t => t.Result != null).Result.Updates);
 Check(snapshot.Data["Aufgabe"].Count == 1);
+entry = snapshot.Data["Termin"].First(x => x.V("Status") == "Geplant");
 var u = Run(new(Run(new(-1)).Revision, new() { new("Termin", entry, new Row(entry) { ["Zeit"] = "22:15" }) }, "write"));
 Schedule.Apply(snapshot.Data, view, u.Updates);
 Check(view.Single(r => r.Id == entry.Id).V("Zeit") == "22:15");
@@ -107,3 +108,27 @@ string[] Export(string project) => Run(new(Run(new(-1)).Revision, Action: "expor
 var projectA = Export("Studie_A");
 Check(projectA.SequenceEqual(Export("Studie_A")) && projectA[0] == projectA[2] && projectA[0] != projectA[1] && projectA[0] != Export("Studie_B")[0]);
 Console.WriteLine("OK: Projekttrennung und stabile Pseudonyme für Personen und Interventionen");
+
+// Regression cases from the independent review of preview 1.
+List<string> defects = new();
+void Expect(string name, bool ok) { Console.WriteLine($"{(ok ? "OK" : "FEHLER")}: {name}"); if (!ok) defects.Add(name); }
+bool Blocked(Action action) { try { action(); return false; } catch (InvalidOperationException) { return true; } }
+var completed = Run(new(-1)).Data["Termin"].First(x => x.V("Status") == "Erledigt");
+Expect("Direkte Zeitänderung eines abgeschlossenen Termins gesperrt", Blocked(() => Run(new(Run(new(-1)).Revision, new() { new("Termin", completed, new Row(completed) { ["Zeit"] = "23:48" }) }, "write"), "Planung")));
+Expect("Abschluss nicht durch Planungsrolle aufgehoben", Blocked(() => Run(new(Run(new(-1)).Revision, new() { new("Termin", completed, new Row(completed) { ["Status"] = "Geplant" }) }, "write"), "Planung")));
+var c1 = Row.Of("_type Produkt Anzahl Verwendung", "Device", "A", "2", "Verwendet");
+var c2 = Row.Of("_type Produkt Anzahl Verwendung", "Device", "B", "5", "Geplant");
+var both = new[] { c1, c2 };
+Expect("Ausschluss eines Produkts gilt über alle Device-Zeilen", !Fits(rows[0], both, "Device.Produkt!=A"));
+Expect("Zwei verschiedene Produkte gemeinsam finden", Fits(rows[0], both, "Device.Produkt=A;Device2.Produkt=B"));
+Expect("Zwei Bedingungen an derselben Zeile", !Fits(rows[0], both, "Device.Produkt=A;Device.Anzahl=5"));
+Expect("Schlüsselwort ausschließen", Fits(rows[0], both, "!Unbekannt") && !Fits(rows[0], both, "!Testperson"));
+Expect("Uhrzeit als Feldwert in Bereichsabfrage", Fits(Row.Of("Zeit", "08:30"), both, "Zeit>=08:00;Zeit<09:00"));
+Expect("Freitext mit Doppelpunkt", Fits(Row.Of("Diagnose", "Hinweis: Beispiel"), both, "Diagnose=Hinweis: Beispiel"));
+Expect("Kein Treffer für leere Teiltextsuche", !Fits(rows[0], both, "Patient:"));
+var joined = Query.Conjoin("Station=A | Station=B", new() { "ITN=Ja" });
+Expect("Zusatzfilter gilt für beide ODER-Zweige", !Fits(Row.Of("Station ITN", "A", "Nein"), both, joined) && Fits(Row.Of("Station ITN", "B", "Ja"), both, joined));
+Expect("Zwei Aliase dürfen nicht dieselbe Materialzeile zählen", !Fits(rows[0], both, "Device.Produkt=A;Device2.Produkt=A"));
+Expect("Zuordnung von Aliasen unabhängig von Reihenfolge", Fits(rows[0], both, "Device.Anzahl>=1;Device2.Produkt=A"));
+Expect("Uhrzeit im Freitext", Fits(Row.Of("Zeit", "08:30"), both, "08:30"));
+if (defects.Count != 0) throw new Exception(string.Join(", ", defects));

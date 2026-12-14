@@ -1,6 +1,12 @@
-# NEOS 1.1 Preview 1 · Prüfstand vom 14.12.2026
+# NEOS 1.1 Preview 2 · Prüfstand vom 14.12.2026
 
 **Nur fiktive Daten. Die Freigabe zur Patientenversorgung steht aus.** Der technische Prüflauf ist kein Nachweis der Eignung für das Kliniknetz. Es existiert keine allgemeine Fehlerfreiheitsgarantie.
+
+## Änderungen gegenüber Preview 1
+
+Sieben zusätzliche Fälle schlugen beim ersten Gegencheck fehl. Zwei betrafen Zeit und Status eines abgeschlossenen Termins. Fünf betrafen Ausschlüsse, verschiedene Materialzeilen, Zeitbereiche und leere Teiltexte. Die neue Version prüft diese Fälle und zusätzlich die Zuordnung mehrerer Zeilen, die Reihenfolge der Zuordnung, reine Uhrzeiten und die Kombination aus UND und ODER. Die Windows-Prüfung ändert eine Station, kontrolliert die verknüpfte Aufklärung einschließlich ihrer eigenen Uhrzeit und filtert nach Fallnummer und Station.
+
+Die Zeitmessungen vergleichen eine vollständige Leseantwort mit einem Speichervorgang inklusive Änderungsantwort im lokalen Testprozess. Sie messen weder die Beschleunigung derselben Operation noch die sichtbare Reaktionszeit im Kliniknetz. Bildschirmaufnahmen entstehen mit synthetischen Testfällen und ersetzen keine Prüfung aller Bildschirmgrößen.
 
 ## Reproduzierbare Prüfungen
 

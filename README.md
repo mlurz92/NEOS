@@ -1,12 +1,12 @@
-# NEOS 1.1 Preview 1 · Portable Testversion
+# NEOS 1.1 Preview 2 · Portable Testversion
 
 Native Windows-x64-Anwendung für die neuroradiologische Organisation. Dieser Entwicklungsstand ist ausschließlich für fiktive Testdaten bestimmt. Keine Freigabe zur Patientenversorgung. Kein realer Klinikdatenbestand, keine externen Dienste.
 
-[Windows-Pre-Release und Prüfsummen](https://github.com/mlurz92/NEOS/releases/tag/v1.1.0-preview.1) · [Prüfstand](TESTSTATUS.md) · [IT-Betrieb](TECHNIK.md)
+[Windows-Pre-Release und Prüfsummen](https://github.com/mlurz92/NEOS/releases/tag/v1.1.0-preview.2) · [Prüfstand](TESTSTATUS.md) · [IT-Betrieb](TECHNIK.md)
 
 ## Schnellstart
 
-1. NEOS_Portable_1.1.0-preview.1_win-x64.zip vollständig in einen beschreibbaren lokalen Ordner entpacken. Keine gemeinsame Netzwerkfreigabe verwenden.
+1. NEOS_Portable_1.1.0-preview.2_win-x64.zip vollständig in einen beschreibbaren lokalen Ordner entpacken. Keine gemeinsame Netzwerkfreigabe verwenden.
 2. NEOS.exe doppelt anklicken. Die mitgelieferte .NET-Laufzeit bleibt im Programmordner. SQLCipher ist enthalten. Das lokale Windows-Profil schützt den Schlüssel. Vor einem Profilwechsel die Hinweise zur Wiederherstellung lesen. Ältere Klartextdatenbanken werden abgelehnt.
 3. In der Übersicht „Fiktive Testdaten laden“ wählen. Es entstehen zwölf Termine am gewählten Datum. Die Testdaten sind optional. In einem leeren Bestand kann man direkt mit der Eingabe beginnen.
 4. Eine Zelle ändern und mit Tab verlassen. Die Fußzeile bestätigt eine Speicherung. Bei Fehlermeldung den Datenstand über „Neu laden“ prüfen. Eine Änderung nach der anderen abschließen.
@@ -36,7 +36,13 @@ Die Grundgesamtheit enthält alle Interventionen, einschließlich geplanter und 
     Datum>=01.01.2026; Team.Rolle=Assistenz
     Wert.Feld=NIHSS; Wert.Wert>=6
 
-Mehrere Bedingungen mit demselben Präfix müssen dieselbe Detailzeile treffen. Nach der Auswahl werden sämtliche Device-Zeilen der Treffer gezeigt. Anzahl der Device-Zeilen und Stückzahl sind unterschiedliche Größen. Verteilungen zählen Zeilen, Patienten werden nach interner ID dedupliziert. Alter in vollendeten Jahren am Eingriffstag. Mittelwert, Median, Spannweite als Minimum und Maximum sowie Stichprobenstandardabweichung mit n−1 verwenden gültige Zahlen. Fehlende Werte werden separat gezählt. Der pseudonymisierte Export verwendet je Projektcode stabile HMAC-Kennungen aus dem lokalen oder zentralen Bestand und lässt Namen, Freitexte, Fallnummer, Geburtstag und exaktes Datum weg. Reidentifizierung über Merkmalskombinationen ist weiterhin möglich.
+    Device.Produkt=A; Device2.Produkt=B
+    Device.Produkt!=A; !Testwort
+    Zeit>=08:00; Zeit<10:00
+
+Mehrere positive Bedingungen mit demselben Präfix müssen dieselbe Detailzeile treffen. Nummern von 2 bis 99 hinter Device, Team oder Wert verlangen weitere, eigene Zeilen. Negative Detailkriterien schließen die gesamte Intervention aus, sobald eine passende Zeile existiert. Auch Interventionen ohne Material erfüllen Device.Produkt!=A. Für mindestens ein erfasstes Produkt zusätzlich Device.Produkt: mit einem konkreten Suchtext verwenden. Ein Ausrufezeichen vor einem Wort schließt Treffer aus. Uhrzeiten als HH:mm eingeben. Der Felderdialog ergänzt alle ODER-Zweige. Vorhandene Abfragen mit Ausschlüssen vor Wiederverwendung auf diese Bedeutung prüfen.
+
+ Nach der Auswahl werden sämtliche Device-Zeilen der Treffer gezeigt. Anzahl der Device-Zeilen und Stückzahl sind unterschiedliche Größen. Verteilungen zählen Zeilen, Patienten werden nach interner ID dedupliziert. Alter in vollendeten Jahren am Eingriffstag. Mittelwert, Median, Spannweite als Minimum und Maximum sowie Stichprobenstandardabweichung mit n−1 verwenden gültige Zahlen. Fehlende Werte werden separat gezählt. Der pseudonymisierte Export verwendet je Projektcode stabile HMAC-Kennungen aus dem lokalen oder zentralen Bestand und lässt Namen, Freitexte, Fallnummer, Geburtstag und exaktes Datum weg. Reidentifizierung über Merkmalskombinationen ist weiterhin möglich.
 
 ## Technik
 

@@ -27,7 +27,7 @@ partial class MainWindow
     void Analysis()
     {
         var children = new[] { "Device", "Team", "Wert" }.SelectMany(t => state[t].Select(x => new Row(x) { ["_type"] = t })).ToLookup(x => x.V("terminId"));
-        var list = visits.Where(x => x.V("Art") == "Intervention" && Fits(x, children[x.Id], filter)).ToList();
+        var list = visits.Where(x => x.V("Art") == "Intervention" && parsed.Test(x, children[x.Id])).Select(x => new Row(x)).ToList();
         foreach (var r in list) r["Devices"] = string.Join(", ", children[r.Id].Where(x => x.V("_type") == "Device").Select(x => x.V("Produkt")));
         var dev = list.SelectMany(r => children[r.Id].Where(x => x.V("_type") == "Device").Select(x => new Row(x) { ["Datum"] = r.V("Datum"), ["Untersuchung"] = r.V("Untersuchung") })).ToList();
         var tabs = Tabs();
@@ -56,7 +56,7 @@ partial class MainWindow
         var queries = Standard("Abfrage", "Name Filter", state["Abfrage"], () => new());
         RowMenu(queries, "Abfrage laden", r => { filter = r.V("Filter"); Render(); }); Tab(tabs, "Gespeicherte Abfragen", queries);
         if (role is "Arzt" or "Admin") Tool("Abfrage speichern", () => { string text = Microsoft.VisualBasic.Interaction.InputBox("Name der Abfrage", "NEOS"); if (text.Trim() != "" && Write(new Change("Abfrage", null, Row.Of("Name Filter", text, search.Text)))) { Apply(); } });
-        Tool("Filterhilfe", () => MessageBox.Show("UND mit ;    ODER mit |    Teiltext mit :    Exakt mit =\n\nAlter>=60; Geschlecht=w; Device.Produkt:Demo\nDatum>=01.01.2026; Team.Rolle=Assistenz\nWert.Feld=NIHSS; Wert.Wert>=6\n\nGerätebedingungen müssen dieselbe Device-Zeile treffen. Alle Geräte der gefundenen Interventionen werden angezeigt.", "Filter"));
+        Tool("Filterhilfe", () => MessageBox.Show("UND mit ;    ODER mit |    Teiltext mit :    Exakt mit =\n\nAlter>=60; Geschlecht=w; Device.Produkt:Demo\nDatum>=01.01.2026; Team.Rolle=Assistenz\nWert.Feld=NIHSS; Wert.Wert>=6\n\nDevice.Produkt!=A schließt jeden Eingriff mit Produkt A aus.\nDevice.Produkt=A;Device2.Produkt=B erfordert zwei Zeilen.\n!Begriff schließt einen Suchbegriff aus. Alle Geräte der Treffer werden angezeigt.", "Filter"));
         string Avg(string k) { var a = list.Select(r => int.TryParse(r.V(k), out int n) ? (double?)n : null).Average(); return a?.ToString("F1") ?? "–"; }
         var strip = new TableLayoutPanel { Dock = DockStyle.Top, Height = P(80), ColumnCount = 5, RowCount = 1 };
         foreach (var t in new[] { list.Count + "   Interventionen", list.Select(r => r.V("patientId")).Distinct().Count() + "   Patienten", "Ø " + Avg("Alter") + "   Jahre", "Ø " + Avg("IstMin") + "   Min.", dev.Count + "   Device-Zeilen" })

@@ -77,6 +77,8 @@ class Store : IDisposable
                         target.Open(); db.BackupDatabase(target);
                         target.Close(); target.Open();
                         using var check = target.CreateCommand(); check.CommandText = "PRAGMA integrity_check"; if ((string)check.ExecuteScalar() != "ok") throw new Exception("Sicherung nicht intakt.");
+                        check.CommandText = "PRAGMA cipher_integrity_check";
+                        using (var integrity = check.ExecuteReader()) if (integrity.Read()) throw new InvalidOperationException("Verschlüsselte Seiten der Sicherung nicht intakt.");
                         check.CommandText = "PRAGMA foreign_key_check"; using var reader = check.ExecuteReader(); if (reader.Read()) throw new InvalidOperationException("Inkonsistente Sicherung.");
                     }
                     File.Move(temp, path); Audit(user, "Sicherung", "", "", Path.GetFileName(path));

@@ -1,6 +1,6 @@
 partial class MainWindow
 {
-    bool FitsFilter(Row r) => Fits(r, Array.Empty<Row>(), filter);
+    bool FitsFilter(Row r) => parsed.Test(r, Array.Empty<Row>());
     Row Blank(string area) => Row.Of("Datum Bereich Status Art Minuten", Day(day), area, "Geplant", area.StartsWith("DSA") ? "Intervention" : "Diagnostik", "30");
     IEnumerable<Row> Selected(bool all = false)
     {
@@ -28,8 +28,15 @@ partial class MainWindow
     }
     DataGridView Consents(bool compact)
     {
-        var rows = from c in state["Gespräch"] join v in visits on c.V("terminId") equals v.Id where c.V("Datum") == Day(day) orderby c.V("Zeit") select new Row(c) { ["Patient"] = v.V("Patient"), ["Station"] = v.V("Station"), ["Bereich"] = v.V("Bereich"), ["Untersuchung"] = v.V("Untersuchung") };
-        var g = Grid(compact ? Consent[6..] : Consent, rows.Where(FitsFilter), (r, k, v) => Upsert("Gespräch", r, k, v), null, "Patient Station Bereich Untersuchung", compact);
+        bool Matches(Row visit, Row consent)
+        {
+            if (filter == "") return true;
+            var projection = new Row(visit);
+            foreach (var pair in consent) projection[pair.Key] = pair.Value;
+            return FitsFilter(projection);
+        }
+        var rows = from c in state["Gespräch"] join v in visits on c.V("terminId") equals v.Id where c.V("Datum") == Day(day) && Matches(v, c) orderby c.V("Zeit") select new Row(c) { ["Patient"] = v.V("Patient"), ["Station"] = v.V("Station"), ["Bereich"] = v.V("Bereich"), ["Untersuchung"] = v.V("Untersuchung") };
+        var g = Grid(compact ? Consent[6..] : Consent, rows, (r, k, v) => Upsert("Gespräch", r, k, v), null, "Patient Station Bereich Untersuchung", compact);
         if (!Policy.Limited(role)) RowMenu(g, "Aufklärung löschen", r => { if (Confirm("Aufklärung entfernen?") && Write(new Change("Gespräch", r, null))) Render(); }); return g;
     }
     void PickConsent()
@@ -41,18 +48,41 @@ partial class MainWindow
     {
         var areas = Names("Bereich").ToList(); var selected = Selected().ToList();
         areas.AddRange(selected.Select(r => r.V("Bereich")).Except(areas).ToArray());
-        int columns = ClientSize.Width < P(1320) ? 1 : 2; int rows = (areas.Count + columns) / columns; var scroll = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
+        int columns = ClientSize.Width < P(1240) ? 1 : 2; int rows = (areas.Count + columns) / columns; var scroll = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
         var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = columns, RowCount = rows };
         for (int i = 0; i < columns; i++) layout.ColumnStyles.Add(new(SizeType.Percent, 100f / columns));
         for (int i = 0; i < rows; i++) layout.RowStyles.Add(new(SizeType.Percent, 100f / rows));
-        scroll.Resize += (s, e) => layout.Height = Math.Max(scroll.ClientSize.Height, rows * P(255));
+        void Arrange()
+        {
+            int next = scroll.ClientSize.Width >= P(1030) ? 2 : 1;
+            if (next != columns && layout.Controls.Count == areas.Count + 1)
+            {
+                layout.SuspendLayout();
+                columns = next;
+                rows = (areas.Count + columns) / columns;
+                var cards = layout.Controls.Cast<Control>().ToArray();
+                layout.Controls.Clear();
+                layout.ColumnStyles.Clear(); layout.RowStyles.Clear();
+                layout.ColumnCount = columns; layout.RowCount = rows;
+                for (int j = 0; j < columns; j++) layout.ColumnStyles.Add(new(SizeType.Percent, 100f / columns));
+                for (int j = 0; j < rows; j++) layout.RowStyles.Add(new(SizeType.Percent, 100f / rows));
+                for (int j = 0; j < cards.Length; j++)
+                {
+                    layout.Controls.Add(cards[j], j % columns, j / columns);
+                    layout.SetColumnSpan(cards[j], j == areas.Count && j % columns == 0 ? columns : 1);
+                }
+                layout.ResumeLayout(true);
+            }
+            layout.Height = Math.Max(scroll.ClientSize.Height, rows * P(245));
+        }
+        scroll.Resize += (s, e) => Arrange();
         for (int i = 0; i <= areas.Count; i++)
         {
             bool consent = i == areas.Count; string name = consent ? "Aufklärungen" : areas[i]; var g = consent ? Consents(true) : VisitGrid(selected.Where(r => r.V("Bereich") == name), name, true);
             var card = Card(name + "    ·    " + (g.RowCount - (!consent && role != "Lesen" ? 1 : 0)), g, consent ? PickConsent : () => New(g)); layout.Controls.Add(card, i % columns, i / columns);
             if (columns == 2 && consent && i % 2 == 0) layout.SetColumnSpan(card, 2);
         }
-        scroll.Controls.Add(layout); body.Controls.Add(scroll);
+        scroll.Controls.Add(layout); body.Controls.Add(scroll); Arrange();
         if (Program.Local && visits.Count == 0 && role == "Admin") Tool("Fiktive Testdaten laden", Seed, true);
         Status($"{selected.Count} Termine    ·    {selected.Count(x => x.V("Konflikt") != "")} mit Überschneidung    ·    Rechtsklick für Details");
     }

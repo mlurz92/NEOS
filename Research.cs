@@ -23,36 +23,7 @@ static class Research
         r["Alter"] = Age(r.V("Geburt"), r.V("Datum"));
         r["Aufklärung"] = consent?.V("Status") ?? "Fehlt"; return r;
     }
-    public static bool Match(Row r, string term)
-    {
-        foreach (string op in new[] { ">=", "<=", "!=", "=", ":", ">", "<" })
-        {
-            int i = term.IndexOf(op, StringComparison.Ordinal); if (i < 1) continue;
-            string key = term[..i].Trim(), v = term[(i + op.Length)..].Trim();
-            var a = r.FirstOrDefault(e => e.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value;
-            if (a == null) return false;
-            if (op == ":") return a.Contains(v, StringComparison.OrdinalIgnoreCase);
-            if (op == "=" || op == "!=") return a.Equals(v, StringComparison.OrdinalIgnoreCase) == (op == "=");
-            double x, y;
-            if (Date(a) is DateTime da && Date(v) is DateTime dv) { x = da.Ticks; y = dv.Ticks; }
-            else if (!double.TryParse(a.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !double.TryParse(v.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out y)) return false;
-            return op switch { ">=" => x >= y, "<=" => x <= y, ">" => x > y, _ => x < y };
-        }
-        return r.Values.Any(a => a.Contains(term, StringComparison.OrdinalIgnoreCase));
-    }
-    public static bool Fits(Row r, IEnumerable<Row> children, string filter)
-    {
-        if (string.IsNullOrWhiteSpace(filter)) return true; return filter.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(group =>
-        {
-            var terms = group.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (terms.Length == 0) return false; foreach (var type in new[] { "Device", "Team", "Wert" })
-            {
-                var fields = terms.Where(x => x.StartsWith(type + ".", StringComparison.OrdinalIgnoreCase)).Select(x => x[(type.Length + 1)..]).ToArray();
-                if (fields.Length > 0 && !children.Any(c => c.V("_type") == type && fields.All(f => Match(c, f)))) return false;
-            }
-            return terms.Where(x => !new[] { "Device.", "Team.", "Wert." }.Any(p => x.StartsWith(p, StringComparison.OrdinalIgnoreCase))).All(t => Match(r, t) || (!t.Any(c => "=<>:".Contains(c)) && children.Any(c => Match(c, t))));
-        });
-    }
+    public static bool Fits(Row r, IEnumerable<Row> children, string filter) => new Query(filter).Test(r, children);
     public static List<Row> Children(State s, string id) => new[] { "Device", "Team", "Wert" }.SelectMany(t => s[t].Where(x => x.V("terminId") == id).Select(x => new Row(x) { ["_type"] = t })).ToList();
     public static List<Change> Demo(DateTime date)
     {

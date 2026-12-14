@@ -28,7 +28,7 @@ partial class MainWindow : Form
     DateTime day = DateTime.Today;
     DateTime Monday => day.AddDays(-((int)day.DayOfWeek + 6) % 7);
     int page; bool week;
-    string filter = "", role; long revision = -1; State state; List<Row> visits;
+    Query parsed = new(""); string filter = "", role; long revision = -1; State state; List<Row> visits;
     TextBox search; DataGridView active; List<DataGridView> grids = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 12000 };
     Image Art(string key) => Image.FromFile("Assets/" + key + ".png");
@@ -114,7 +114,7 @@ partial class MainWindow : Form
     {
         surface.SuspendLayout(); try
         {
-            grids.Clear(); active = null; Clear(body); Clear(bar);
+            parsed = new(filter); grids.Clear(); active = null; Clear(body); Clear(bar);
             for (int i = 0; i < 11; i++) nav[i].BackColor = i == page ? blue : navy;
             if (page is not (8 or 10 or 9 or 3))
             {
@@ -143,7 +143,7 @@ partial class MainWindow : Form
                 case 10: Settings(); break;
             }
         }
-        finally { surface.ResumeLayout(true); }
+        finally { if (parsed.Error != "") Status("Filter ungültig · " + parsed.Error); surface.ResumeLayout(true); }
     }
     void Apply() { filter = search.Text.Trim(); Render(); }
     Control Card(string title, Control content, Action add = null)
@@ -181,9 +181,18 @@ partial class MainWindow : Form
                 if (i == 9) Require(grids[0].RowCount == 4 && grids[1].RowCount == 4, "Analyse");
                 using var bmp = new Bitmap(Width, Height); DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height)); bmp.Save("Modul" + i + ".png");
             }
+            Go(0);
+            var dsa = grids.First(g => g.Columns.Contains("ITN") && g.Rows.Cast<DataGridViewRow>().Any(l => (l.Tag as Row)?.V("Fallnummer") == "TEST-3"));
+            dsa.EndEdit();
+            var target = dsa.Rows.Cast<DataGridViewRow>().Single(l => (l.Tag as Row)?.V("Fallnummer") == "TEST-3");
+            var related = grids.Last().Rows.Cast<DataGridViewRow>().Single(l => (l.Tag as Row)?.V("terminId") == ((Row)target.Tag).Id);
+            target.Cells["Station"].Value = "Normalstation";
+            Require(related.Cells["Station"].Value?.ToString() == "Normalstation" && related.Cells["Zeit"].Value?.ToString() == "13:30", "Aufklärung synchronisieren");
+            Go(5); filter = "Fallnummer=TEST-3;Station=Normalstation"; Render();
+            Require(grids[0].RowCount == 1 && grids[0]["Patient", 0].Value?.ToString() == "Testperson D", "Verknüpfter Filter");
             Go(1); var table = grids[0]; table.EndEdit(); table.Rows[^1].Cells["Patient"].Value = "Testfall Z";
             Reload(); Require(visits.Count == 13 && visits.Any(x => x.V("Patient") == "Testfall Z"), "Patienteneingabe");
-            File.WriteAllText("smoke.ok", "11 Ansichten, Stammdaten, Patient, Wochen- und Dienstzellen geprüft");
+            File.WriteAllText("smoke.ok", "11 Ansichten, Stammdaten, Patient, Wochen- und Dienstzellen, Stationsabgleich und Aufklärungsfilter geprüft");
         }
         catch (Exception ex) { File.WriteAllText("smoke-failure.txt", ex.ToString()); Program.Log(ex); Environment.ExitCode = 1; }
         finally { Close(); }

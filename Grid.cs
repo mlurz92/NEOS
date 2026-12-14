@@ -1,5 +1,6 @@
 partial class MainWindow
 {
+    bool synchronizing;
     const string Basic = "Zeit Patient Station Status ITN Untersuchung Personal";
     const string Full = "Datum Zeit Patient Geburt Station Status Untersuchung Bereich Personal ITN Minuten Aufklärung Fallnummer IstMin Art Dringlichkeit Diagnose Indikation Anästhesie Materialbedarf Bemerkung Erfolg Komplikationen Ergebnis FollowUp PID Geschlecht Alter";
     const string Consent = "Datum Zeit Patient Station Untersuchung Bereich Arzt Status Bemerkung";
@@ -44,6 +45,7 @@ partial class MainWindow
                 var k = c.Name; var v = r.V(k); var cell = line.Cells[k];
                 if (c is DataGridViewComboBoxColumn && cell is DataGridViewComboBoxCell combo && !combo.Items.Contains(v)) combo.Items.Add(v);
                 cell.Value = v;
+                if (r.ContainsKey("fallId") && Policy.Locked(r, k, role)) cell.ReadOnly = true;
                 if (k is "Status" or "Station" or "Priorität" or "Aufklärung")
                 {
                     string color = Master(k == "Aufklärung" ? "Status" : k).FirstOrDefault(x => x.V("Name") == v)?.V("Farbe") ?? "";
@@ -65,7 +67,7 @@ partial class MainWindow
         g.CurrentCellDirtyStateChanged += (s, e) => { if (!busy && g.IsCurrentCellDirty && g.CurrentCell is DataGridViewComboBoxCell) g.CommitEdit(DataGridViewDataErrorContexts.Commit); };
         g.CellValueChanged += (s, e) =>
         {
-            if (busy || !writable || e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            if (synchronizing || busy || !writable || e.RowIndex < 0 || e.ColumnIndex < 0) return;
             var line = g.Rows[e.RowIndex]; if (line.Tag is not Row r) return;
             var cell = line.Cells[e.ColumnIndex]; string key = cell.OwningColumn.Name, v = cell.Value?.ToString()?.Trim() ?? "", old = r.V(key);
             if (key is "PID" or "Fallnummer") v = v.Normalize().ToUpperInvariant(); if (old == v) return;
@@ -78,23 +80,33 @@ partial class MainWindow
                 r[key] = v; cell.Value = v;
                 if (r.ContainsKey("fallId") && r.Id != "" && r.ContainsKey("patientId"))
                 {
-                    var lookup = visits.ToDictionary(x => x.Id); foreach (DataGridViewRow linked in g.Rows)
+                    var lookup = visits.ToDictionary(x => x.Id);
+                    synchronizing = true;
+                    try
                     {
-                        if (linked.Tag is not Row current || current.Id == "") continue;
-                        var source = lookup.GetValueOrDefault(current.Id);
-                        if (source == null) continue;
-                        foreach (var pair in source)
-                        {
-                            current[pair.Key] = pair.Value;
-                            if (g.Columns.Contains(pair.Key) && linked.Cells[pair.Key].Value?.ToString() != pair.Value)
+                        foreach (var grid in grids.Where(x => !x.IsDisposed && x.Columns.Contains("Patient") && x.Columns.Contains("Zeit")))
+                            foreach (DataGridViewRow linked in grid.Rows)
                             {
-                                var target = linked.Cells[pair.Key];
-                                if (target is DataGridViewComboBoxCell cb && !cb.Items.Contains(pair.Value)) cb.Items.Add(pair.Value);
-                                target.Value = pair.Value;
+                                if (linked.Tag is not Row current || current.Id == "") continue;
+                                bool consent = current.ContainsKey("terminId");
+                                if (!lookup.TryGetValue(consent ? current.V("terminId") : current.Id, out var source)) continue;
+                                foreach (var pair in source)
+                                {
+                                    if (consent && pair.Key is not ("Patient" or "Station" or "Bereich" or "Untersuchung")) continue;
+                                    current[pair.Key] = pair.Value;
+                                    if (!grid.Columns.Contains(pair.Key)) continue;
+                                    var target = linked.Cells[pair.Key];
+                                    if (target.Value?.ToString() == pair.Value) continue;
+                                    if (target is DataGridViewComboBoxCell cb && !cb.Items.Contains(pair.Value)) cb.Items.Add(pair.Value);
+                                    target.Value = pair.Value;
+                                    if (pair.Key == "Station") target.Style.BackColor = Tint(Master("Station").FirstOrDefault(x => x.V("Name") == pair.Value)?.V("Farbe") ?? "", Color.White);
+                                }
                             }
-                        }
                     }
+                    finally { synchronizing = false; }
                 }
+                if (key == "Status" && r.ContainsKey("fallId")) foreach (DataGridViewCell c in line.Cells)
+                    if (Policy.Locked(r, c.OwningColumn.Name, role)) c.ReadOnly = true;
                 if (key is "Status" or "Station") cell.Style.BackColor = Tint(Master(key).FirstOrDefault(x => x.V("Name") == v)?.V("Farbe") ?? "", Color.White);
                 if (page == 7 && r.ContainsKey("Zeile"))
                 {

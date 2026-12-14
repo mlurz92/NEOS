@@ -19,9 +19,12 @@ partial class MainWindow
         f.Controls.Add(input); f.Controls.Add(LabelOf("Vorhandener Suchausdruck · Neue Felder werden mit UND ergänzt. Zahlen z. B. als >=60 eingeben.", 22, 354, 755, 32, ink, 9));
         var apply = ButtonOf("Übernehmen", () =>
         {
-            var list = new List<string>(); if (input.Text.Trim() != "") list.Add(input.Text.Trim());
-            foreach (var b in f.Controls.OfType<ComboBox>()) { string v = b.Text.Trim(); if (v != "") list.Add(b.Tag + ("=<>!:".Contains(v[0]) ? "" : "=") + v); }
-            filter = string.Join("; ", list); f.DialogResult = DialogResult.OK;
+            var list = new List<string>();
+            foreach (var b in f.Controls.OfType<ComboBox>()) { string v = b.Text.Trim(); if (v.Contains(';') || v.Contains('|')) { MessageBox.Show(f, "UND und ODER bitte im Suchausdruck unten eingeben."); b.Focus(); return; } if (v != "") list.Add(b.Tag + ("=<>!:".Contains(v[0]) ? "" : "=") + v); }
+            string result = Query.Conjoin(input.Text, list);
+            var candidate = new Query(result);
+            if (candidate.Error != "") { MessageBox.Show(f, candidate.Error); return; }
+            filter = result; f.DialogResult = DialogResult.OK;
         }, true);
         apply.Location = new(P(22), P(399)); f.Controls.Add(apply); f.AcceptButton = apply;
         if (f.ShowDialog(this) == DialogResult.OK) Render();

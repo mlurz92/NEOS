@@ -1,4 +1,4 @@
-# NEOS 1.1 Preview 8 · Serverloser Testbetrieb
+# NEOS 1.1 Preview 9 · Serverloser Testbetrieb
 
 Nur synthetische Daten auf vertrauenswürdigen PCs im isolierten Testnetz. Die Standardinstallation bleibt im Einzelplatzmodus. Kein separater NEOS-Server, keine Dateifreigabe und kein Internetdienst. Jede laufende Anwendung nimmt auf ihrer eigenen Adresse Verbindungen an. Jeder Rechner enthält den gesamten fachlichen Datenbestand einschließlich der Änderungshistorie. Zugriffs- und Sicherungsprotokolle sowie Schlüssel bleiben gerätespezifisch.
 
@@ -21,7 +21,7 @@ Nur synthetische Daten auf vertrauenswürdigen PCs im isolierten Testnetz. Die S
 4. Die IT erlaubt TCP auf dem eingetragenen Port nur zwischen den Teilnehmeradressen. Keine Portweiterleitung ins Internet. Rollen Admin, Arzt, Planung und Lesen werden pro Gerät und Konto konfiguriert. Alle Teilnehmer sind technisch vertrauenswürdig zu behandeln. Die Rollen begrenzen die Oberfläche, der vollständige Datenbestand liegt auch auf Lesegeräten.
 6. Zum Ausfalltest B schließen und auf A eine neue Aufgabe speichern. A offen lassen. B erneut starten, Abgleich und Aufgabe auf B prüfen. Nach dem Schließen findet keine weitere Kommunikation statt. Ein dauerhaft ausgeschalteter PC kann exklusive Änderungen enthalten.
 
-## Grenzen von Preview 8
+## Grenzen von Preview 9
 
 Neue Testgruppe erforderlich. Die Version führt ein inkompatibles Protokoll ein. Alte Gruppen vollständig sichern, Originalinstallationen unberührt lassen. Keine automatische Übernahme von Vorversionen. Keine alten Ordner, Schlüssel oder Sicherungen in neue Peer-Gruppen kopieren. Der Installer ist für Neuinstallationen vorgesehen. Der Modus local bleibt ein separater Einzelplatz. Die Modi server und client werden abgelehnt.
 
@@ -39,4 +39,4 @@ Unabhängige Datensätze und die beiden Aufgabenfelder Beschreibung und Bemerkun
 
 ## Bestätigungsstand
 
-Nur mit Preview 8 in einer neuen Testgruppe verwenden. Der authentifizierte Abruf meldet zusätzlich offene Konflikte. NEOS speichert pro Gegenstelle die letzte übereinstimmende Journalrevision mit SHA-256 und Zeitpunkt der ersten Bestätigung dieser Revision. Eine frühere Bestätigung belegt weder aktuelle Erreichbarkeit noch identische Fachdaten oder ein Backup. Bei lokaler Sperre oder gemeldetem Konflikt wird kein neuer Gleichstand bestätigt. Die lokale Datenbank verlangt beim Start synchronous=EXTRA und DELETE oder WAL. Die Startprüfung des Journals kontrolliert auch die fortlaufenden lokalen Eintragsnummern und gespeicherten Ursprungssequenzen.
+Nur mit Preview 9 in einer neuen Testgruppe verwenden. Der authentifizierte Abruf meldet zusätzlich offene Konflikte. NEOS speichert pro Gegenstelle die letzte übereinstimmende Journalrevision mit SHA-256 und Zeitpunkt der ersten Bestätigung dieser Revision. Eine frühere Bestätigung belegt weder aktuelle Erreichbarkeit noch identische Fachdaten oder ein Backup. Bei lokaler Sperre oder gemeldetem Konflikt wird kein neuer Gleichstand bestätigt. Die lokale Datenbank verlangt beim Start synchronous=EXTRA und DELETE oder WAL. Die Startprüfung des Journals kontrolliert auch die fortlaufenden lokalen Eintragsnummern und gespeicherten Ursprungssequenzen.

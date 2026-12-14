@@ -1,6 +1,6 @@
-# NEOS 1.1 Preview 8 · Prüfstand vom 14.12.2026
+# NEOS 1.1 Preview 9 · Prüfstand vom 14.12.2026
 
-## Preview 8 · Freigabe gesperrt
+## Preview 9 · Freigabe gesperrt
 
 Neue Prüfungen betreffen persistente Journalbestätigungen, abweichende Hashes und gesperrte Replikate. Keine Abnahme von Stromausfall oder Wiederherstellung. Netzwerkprotokoll 8 ist inkompatibel mit Preview 7.
 Nur neue Testgruppen. Keine kompatible Migration von Preview 6. Die Tests simulieren drei und zwanzig lokale TLS-Endpunkte mit separaten Datenbanken. Einmalige Verteilung einer Aufgabe inklusive Auslesen ist kein Lasttest. Es fehlen insbesondere vollständiges Konfliktmanagement und Konvergenz, dynamische Mitgliedschaft, unabhängige Sicherheitsprüfung, Rollen- und Offline-Freigaben, Import und Wiederherstellung, vollständige Feldvalidierung, produktiver Export, Signierung, Mehrgeräteabnahme, 72-Stunden-Dauerlauf und die vollständige P-Testreihe. Die folgenden älteren Prüfabschnitte dokumentieren Entwicklungsstände. Für den aktuellen Netzwerkbetrieb gilt PEERS.md.

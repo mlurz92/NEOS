@@ -180,6 +180,7 @@ using (var b = Start(1))
     Check(a.Drafts().Count == 0);
     foreach (var copyStore in stores) copyStore.VerifyChain(nodes);
     Check(b.Overview().Count(x => x.V("Zustand") == "Gleichstand") == 2);
+    Check(b.Overview().Count(x => x.V("GleichstandHistorie").StartsWith("Rev. 3 · ")) == 2);
     var oldTask = a.Call(new(-1)).Data["Aufgabe"][0];
     a.Stage(new(3, new() { new("Aufgabe", oldTask, new Row(oldTask) { ["Beschreibung"] = "Entwurf" }) }, "write"));
     b.Call(new(3, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Andere Aufgabe")) }, "write"));

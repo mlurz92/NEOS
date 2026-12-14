@@ -149,10 +149,11 @@ sealed class Mesh : IDisposable
                         var p = Read(s); last = DateTime.Now;
                         if (p.Op == "behind") { contacts[node] = ("Gegenstelle zurück", last, null); break; }
                         if (p.Op != "next") throw new InvalidDataException();
+                        if (p.Conflict && p.Item == null) { contacts[node] = ("Konflikt auf Gegenstelle", last, null); break; }
                         if (p.Item == null)
                         {
-                            bool match = !p.Conflict && db.Confirm(node.Fingerprint, p.Head);
-                            contacts[node] = (p.Conflict ? "Konflikt auf Gegenstelle" : match ? "Gleichstand" : "Abgleich offen", last, match ? p.Head : null);
+                            bool match = db.Confirm(node.Fingerprint, p.Head);
+                            contacts[node] = (match ? "Gleichstand" : "Abgleich offen", last, match ? p.Head : null);
                             break;
                         }
                         db.Receive(p.Item, members);
@@ -164,7 +165,7 @@ sealed class Mesh : IDisposable
             });
             var final = db.Tip();
             int ok = others.Count(n => contacts.GetValueOrDefault(n).At == final);
-            Status = Blocked ? "P2P · KONFLIKT · Schreiben gesperrt" : ok == others.Length ? "P2P · zuletzt abgeglichen" : "P2P · Abgleich offen " + ok + "/" + others.Length;
+            Status = Blocked ? "P2P · KONFLIKT · Schreiben gesperrt" : contacts.Values.Any(v => v.Text == "Konflikt auf Gegenstelle") ? "P2P · Konflikt auf Gegenstelle · Abgleich offen" : ok == others.Length ? "P2P · zuletzt abgeglichen" : "P2P · Abgleich offen " + ok + "/" + others.Length;
         }
         finally { gate.Release(); }
     }

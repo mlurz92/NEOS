@@ -29,7 +29,10 @@ partial class MainWindow
                 Tab(tabs, "Konflikte · Schreibsperre", Grid("Bereich Ursprung Kennung", network.Issues()));
                 Tool("Konflikte", () => tabs.SelectedIndex = tabs.TabCount - 3, true);
             }
-            var overview = Grid("Adresse Konto Rolle Zustand Kontakt Revision Fingerabdruck", network.Overview());
+            var overview = Grid("Adresse Konto Rolle Zustand Kontakt Revision GleichstandHistorie Fingerabdruck", network.Overview());
+            overview.Columns["GleichstandHistorie"].HeaderText = "Zuletzt bestätigt (lokale Zeit)";
+            overview.Columns["GleichstandHistorie"].MinimumWidth = P(260);
+            overview.Columns["Zustand"].MinimumWidth = P(220);
             Tab(tabs, "Peer-Synchronisation", overview);
             void ShowPeers() { tabs.SelectedTab = (TabPage)overview.Parent; }
             Tool("Teilnehmer", ShowPeers);

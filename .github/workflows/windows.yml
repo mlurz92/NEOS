@@ -20,7 +20,7 @@ jobs:
         timeout-minutes: 3
         run: |
           $p = Start-Process ./out/NEOS.exe -ArgumentList '--smoke' -PassThru -Wait
-          if ($p.ExitCode -ne 0 -or !(Test-Path ./out/smoke.ok)) { Get-Content out/NEOS.log; exit 1 }
+          if ($p.ExitCode -ne 0 -or !(Test-Path ./out/smoke.ok)) { Get-Content out/smoke-failure.txt,out/NEOS.log -ErrorAction SilentlyContinue; exit 1 }
           Get-Content out/smoke.ok
       - uses: actions/upload-artifact@v4
         with:

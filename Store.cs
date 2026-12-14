@@ -40,7 +40,7 @@ class Store : IDisposable
         Cmd(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"))).ExecuteNonQuery();
         foreach (var t in Read("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").Select(x => x["name"]))
             fields[t] = Read($"PRAGMA table_info([{t}])").Select(x => x["name"]).Skip(1).ToArray();
-        if (Revision() == 0 && Read("SELECT * FROM Stamm").Count == 0) Run(new(0, Defaults()), "System", "Admin");
+        if (Read("SELECT * FROM Stamm").Count == 0 && Read("SELECT 1 FROM Protokoll WHERE Tabelle='Stamm' LIMIT 1").Count == 0) Run(new(Revision(), Defaults(),"write"), "System", "Admin");
         }catch{db.Dispose();throw;}
     }
     SqliteTransaction current;

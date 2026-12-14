@@ -40,16 +40,16 @@ partial class MainWindow
     {
         var areas = Names("Bereich").ToList(); var selected = Selected().ToList();
         areas.AddRange(selected.Select(r => r.V("Bereich")).Except(areas).ToArray());
-        int rows = (areas.Count + 2) / 2; var scroll = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = rows };
-        layout.ColumnStyles.Add(new(SizeType.Percent, 50)); layout.ColumnStyles.Add(new(SizeType.Percent, 50));
+        int columns=ClientSize.Width<P(1380)?1:2; int rows = (areas.Count + columns) / columns; var scroll = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = columns, RowCount = rows };
+        for(int i=0;i<columns;i++)layout.ColumnStyles.Add(new(SizeType.Percent,100f/columns));
         for (int i = 0; i < rows; i++) layout.RowStyles.Add(new(SizeType.Percent, 100f / rows));
-        scroll.Resize += (s, e) => layout.Height = Math.Max(scroll.ClientSize.Height, rows * P(226));
+        scroll.Resize += (s, e) => layout.Height = Math.Max(scroll.ClientSize.Height, rows * P(255));
         for (int i = 0; i <= areas.Count; i++)
         {
             bool consent = i == areas.Count; string name = consent ? "Aufklärungen" : areas[i]; var g = consent ? Consents(true) : VisitGrid(selected.Where(r => r.V("Bereich") == name), name, true);
-            var card = Card(name + "    ·    " + (g.RowCount - (!consent && role != "Lesen" ? 1 : 0)), g, consent ? PickConsent : () => New(g)); layout.Controls.Add(card, i % 2, i / 2);
-            if (consent && i % 2 == 0) layout.SetColumnSpan(card, 2);
+            var card = Card(name + "    ·    " + (g.RowCount - (!consent && role != "Lesen" ? 1 : 0)), g, consent ? PickConsent : () => New(g)); layout.Controls.Add(card, i % columns, i / columns);
+            if (columns==2 && consent && i % 2 == 0) layout.SetColumnSpan(card, 2);
         }
         scroll.Controls.Add(layout); body.Controls.Add(scroll);
         if (Program.Local && visits.Count == 0 && role == "Admin") Tool("Fiktive Testdaten laden", Seed, true);
@@ -80,7 +80,7 @@ partial class MainWindow
     void Patients()
     {
         var split = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 }; split.RowStyles.Add(new(SizeType.Percent, 48)); split.RowStyles.Add(new(SizeType.Percent, 52));
-        var g = Standard("Patient", "Patient Geburt Geschlecht PID Notiz", state["Patient"].Where(p => FitsFilter(p) || visits.Any(v => v.V("patientId") == p.Id && FitsFilter(v))), () => new());
+        var matching=filter==""?new HashSet<string>():visits.Where(FitsFilter).Select(x=>x.V("patientId")).ToHashSet();var g = Standard("Patient", "Patient Geburt Geschlecht PID Notiz", state["Patient"].Where(p => FitsFilter(p) || matching.Contains(p.Id)), () => new());
         var lower = new Panel { Dock = DockStyle.Fill }; split.Controls.Add(Card("Patienten", g, () => New(g))); split.Controls.Add(lower); body.Controls.Add(split);
         void History()
         {
@@ -90,7 +90,9 @@ partial class MainWindow
             if (role != "Lesen") RowMenu(h, "Weiterer Termin im selben Fall", v => { var r = Blank(Names("Bereich").FirstOrDefault() ?? ""); r["fallId"] = v.V("fallId"); if (Write(new Change("Termin", null, r))) Go(1); });
             lower.Controls.Add(Card("Historie   ·   " + p.V("Patient") + "   /   + neuer Fall am " + Day(day), h, () => { var r = Blank(Names("Bereich").FirstOrDefault() ?? ""); r["patientId"] = p.Id; if (VisitEdit(r, "Status", "Geplant")) Go(1); }));
         }
-        g.SelectionChanged += (s, e) => { if (!g.IsDisposed && !lower.IsDisposed) History(); }; History();
+        string shown=null;
+        void SyncHistory(){if(g.IsDisposed||lower.IsDisposed||!g.IsHandleCreated)return;string id=Current(g)?.Id;if(shown==id)return;shown=id;History();}
+        g.SelectionChanged+=(s,e)=>SyncHistory();g.HandleCreated+=(s,e)=>BeginInvoke(SyncHistory);g.CellEndEdit+=(s,e)=>BeginInvoke(SyncHistory);
     }
     void Tasks()
     {

@@ -13,14 +13,14 @@ partial class MainWindow
         var data = visits.Where(FitsFilter).ToLookup(r => r.V("Datum"));
         var g = Grid("KW Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag", Array.Empty<Row>());
         g.Columns[0].MinimumWidth = P(45); g.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.None; g.Columns[0].Width = P(46);
-        foreach (DataGridViewColumn col in g.Columns) col.SortMode = DataGridViewColumnSortMode.NotSortable;
+        foreach(DataGridViewColumn col in g.Columns){ col.SortMode=DataGridViewColumnSortMode.NotSortable;if(col.Index>0)col.MinimumWidth=P(78);}
         for (var d = start; d < first.AddMonths(1); d = d.AddDays(7))
         {
             var line = g.Rows[g.Rows.Add()]; line.MinimumHeight = P(99); line.Cells[0].Value = ISOWeek.GetWeekOfYear(d);
             for (int j = 0; j < 7; j++)
             {
                 var t = d.AddDays(j); var cell = line.Cells[j + 1]; var list = data[Day(t)].ToList(); string holiday = Holiday(t); cell.Tag = t;
-                cell.Value = t.ToString("dd.MM.") + "   " + (list.Count > 0 ? "· " + list.Count : "") + " " + holiday + "\n" + string.Join("\n", list.Select(x => x.V("Zeit") + " " + x.V("Untersuchung") + " · " + x.V("Bereich")));
+                cell.ToolTipText=string.Join("\n",list.Select(x=>x.V("Zeit")+" "+x.V("Untersuchung")+" · "+x.V("Bereich")));cell.Value = t.ToString("dd.MM.") + "   " + (list.Count > 0 ? "· " + list.Count : "") + " " + holiday + "\n" + string.Join("\n", list.Take(2).Select(x => x.V("Zeit") + " " + x.V("Bereich")))+(list.Count>2?"\n+ "+(list.Count-2)+" weitere":"");
                 cell.Style.Alignment = DataGridViewContentAlignment.TopLeft; cell.Style.BackColor = t == day ? C("c7e9ff") : holiday != "" ? C("ffe2e6") : j > 4 || t.Month != day.Month ? C("eef2f6") : Color.White;
             }
         }

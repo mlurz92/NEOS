@@ -1,6 +1,7 @@
 static class Policy
 {
     static readonly HashSet<string> Clinical = new("Diagnose Notiz Indikation Erfolg Komplikationen Ergebnis FollowUp Bemerkung".Split());
+    public static bool Sensitive(string field)=>Clinical.Contains(field);
     public static bool Limited(string role) => role is "Lesen" or "Planung";
     public static bool Hidden(string table, string role) =>
         (table=="Protokoll" && role!="Admin") || (Limited(role) && table is "Team" or "Device" or "Wert" or "Abfrage");

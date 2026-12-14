@@ -45,7 +45,7 @@ static class Program
         while(true){var c=l.AcceptTcpClient();if(!slots.Wait(0)){c.Dispose();continue;}Task.Run(()=>{try{Serve(c);}finally{slots.Release();}});}
     }
     public static void Log(Exception e) { try { File.AppendAllText("NEOS.log", $"{DateTime.UtcNow:O} {e.GetType().Name} {e.HResult} {e.TargetSite?.Name}\n"); } catch { } }
-    public static void Error(Exception e) { Log(e); MessageBox.Show(e.Message, "NEOS · Vorgang prüfen", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    public static void Error(Exception e) { Log(e); if(Environment.GetCommandLineArgs().Contains("--smoke")){File.WriteAllText("smoke-failure.txt",e.ToString());Environment.Exit(1);} MessageBox.Show(e.Message, "NEOS · Vorgang prüfen", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     [STAThread]
     static void Main(string[] args)
     {

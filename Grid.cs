@@ -22,14 +22,14 @@ partial class MainWindow
     class Sheet : DataGridView { public Sheet() { DoubleBuffered = true; } }
     DataGridView Grid(string fields, IEnumerable<Row> rows, Func<Row, string, string, bool> edit = null, Func<Row> fresh = null, string locked = "", bool compact = false)
     {
-        var g = new Sheet { Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None, RowHeadersVisible = false, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false, ColumnHeadersHeight = P(34), EnableHeadersVisualStyles = false, GridColor = C("d5e5f1"), CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal, ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None, SelectionMode = DataGridViewSelectionMode.CellSelect, EditMode = DataGridViewEditMode.EditOnEnter, ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableWithoutHeaderText, Font = F(compact ? 9 : 9.5f) };
+        var g = new Sheet { Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None, RowHeadersVisible = false, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false, ColumnHeadersHeight = P(34), EnableHeadersVisualStyles = false, GridColor = C("d5e5f1"), CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal, ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None, SelectionMode = DataGridViewSelectionMode.CellSelect, EditMode = DataGridViewEditMode.EditOnEnter, ClipboardCopyMode = Program.Local?DataGridViewClipboardCopyMode.EnableWithoutHeaderText:DataGridViewClipboardCopyMode.Disable, Font = F(compact ? 9 : 9.5f) };
         g.ColumnHeadersDefaultCellStyle = new() { BackColor = C("deeffe"), ForeColor = navy, Font = F(9, true), SelectionBackColor = pale, Padding = new(P(3), 0, 0, 0) };
         g.DefaultCellStyle = new() { ForeColor = ink, BackColor = Color.White, SelectionBackColor = C("c0e4fc"), SelectionForeColor = navy, Padding = new(P(3), 0, 0, 0), WrapMode = DataGridViewTriState.True };
-        g.AlternatingRowsDefaultCellStyle.BackColor = C("f4f9fd"); g.RowTemplate.Height = P(32); g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
+        g.AlternatingRowsDefaultCellStyle.BackColor = C("f4f9fd"); g.RowTemplate.Height = P(32); g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
         bool writable = role != "Lesen" && edit != null;
         foreach (var k in fields.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            bool ro = !writable || locked.Split().Contains(k); var choices = ro ? Array.Empty<string>() : Choices(k);
+            bool ro = !writable || locked.Split().Contains(k)||Policy.Limited(role)&&Policy.Sensitive(k); var choices = ro ? Array.Empty<string>() : Choices(k);
             DataGridViewColumn col = choices.Length > 0 ? new DataGridViewComboBoxColumn { FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing } : new DataGridViewTextBoxColumn();
             if (col is DataGridViewComboBoxColumn cb) cb.Items.AddRange(choices.Prepend("").Distinct().ToArray());
             int w = k switch { "Zeit" or "ITN" or "Alter" or "id" or "Anzahl" => 58, "Datum" or "Geburt" or "Frist" => 104, "Patient" or "Untersuchung" or "Name" or "Aufgabe" or "Produkt" => 167, "Bemerkung" or "Beschreibung" or "Filter" or "Details" or "Vorher" or "Nachher" => 230, _ => 114 };
@@ -63,7 +63,7 @@ partial class MainWindow
             if (busy || !writable || e.RowIndex < 0 || e.ColumnIndex < 0) return;
             var line = g.Rows[e.RowIndex]; if (line.Tag is not Row r) return;
             var cell = line.Cells[e.ColumnIndex]; string key = cell.OwningColumn.Name, v = cell.Value?.ToString()?.Trim() ?? "", old = r.V(key);
-            if (old == v) return;
+            if(key is "PID" or "Fallnummer")v=v.Normalize().ToUpperInvariant(); if (old == v) return;
             busy = true; try
             {
                 if (key is "Datum" or "Geburt" or "Frist" or "Wiedervorlage" or "Erstellt" or "Erledigt" && v != "") v = Date(v) is DateTime d ? Day(d) : throw new Exception("Datum als TT.MM.JJJJ eingeben.");
@@ -73,10 +73,10 @@ partial class MainWindow
                 r[key] = v; cell.Value = v;
                 if (r.ContainsKey("fallId") && r.Id != "" && r.ContainsKey("patientId"))
                 {
-                    foreach (DataGridViewRow linked in g.Rows)
+                    var lookup=visits.ToDictionary(x=>x.Id);foreach (DataGridViewRow linked in g.Rows)
                     {
                         if (linked.Tag is not Row current || current.Id == "") continue;
-                        var source = visits.FirstOrDefault(x => x.Id == current.Id);
+                        var source = lookup.GetValueOrDefault(current.Id);
                         if (source == null) continue;
                         foreach (var pair in source)
                         {
@@ -123,12 +123,12 @@ partial class MainWindow
     DataGridView Standard(string table, string fields, IEnumerable<Row> rows, Func<Row> fresh, string locked = "")
     {
         var g = Grid(fields, rows, (r, k, v) => Upsert(table, r, k, v), fresh, locked);
-        if (role != "Lesen") RowMenu(g, "Eintrag löschen", r => { if (Confirm("Eintrag endgültig löschen?") && Write(new Change(table, r, null))) { if (g.FindForm() == this) Render(); else g.Rows.Remove(g.CurrentRow); } }); return g;
+        if (table!="Patient" && role != "Lesen") RowMenu(g, "Eintrag löschen", r => { if (Confirm("Eintrag endgültig löschen?") && Write(new Change(table, r, null))) { if (g.FindForm() == this) Render(); else g.Rows.Remove(g.CurrentRow); } }); return g;
     }
     void New(DataGridView g)
     {
         if (g.Rows.Count == 0) return;
-        var cell = g.Rows[g.RowCount - 1].Cells.Cast<DataGridViewCell>().FirstOrDefault(x => !x.ReadOnly);
+        var target=g.Rows.Cast<DataGridViewRow>().FirstOrDefault(x=>x.Tag is Row row&&row.Id=="");if(target==null)return;var cell=g.Columns.Contains("Patient")&&!g.Columns["Patient"].ReadOnly?target.Cells["Patient"]:target.Cells.Cast<DataGridViewCell>().FirstOrDefault(x=>!x.ReadOnly);
         if (cell != null) { g.Focus(); g.CurrentCell = cell; g.BeginEdit(true); }
     }
     bool VisitEdit(Row r, string k, string v)
@@ -138,20 +138,22 @@ partial class MainWindow
             string table = PatientFields.Contains(k) ? "Patient" : CaseFields.Contains(k) ? "Fall" : "Termin";
             var item = state.Find(table, table == "Patient" ? r.V("patientId") : table == "Fall" ? r.V("fallId") : r.Id);
             if (item.Id == "") return false;
-            if (k == "Fallnummer" && v != "" && state["Fall"].Any(x => x.V(k) == v))
-            {
-                var f = state["Fall"].Single(x => x.V(k) == v); return Confirm("Termin dem vorhandenen Fall zuordnen?") && Upsert("Termin", state.Find("Termin", r.Id), "fallId", f.Id) && RefreshRow(r);
-            }
+            if(k is "Fallnummer" or "PID" && item.V(k)!="")throw new InvalidOperationException("Bestehende Kennungen dürfen nicht überschrieben werden.");
+            if(k is "Patient" or "Geburt" && item.V(k)!="" && !Confirm("Diese Änderung gilt für alle Fälle dieser Person. Identität geprüft?"))return false;
             if (!Upsert(table, item, k, v)) return false;
             return true;
         }
         var next = new Row(r) { [k] = v }; var changes = new List<Change>();
         var existing = state["Fall"].FirstOrDefault(x => k == "Fallnummer" && v != "" && x.V(k) == v);
-        if (existing != null) next["fallId"] = existing.Id;
+        if(existing!=null){
+           var person=state.Find("Patient",existing.V("patientId"));
+           if(!Confirm("Neuer Termin für "+person.V("Patient")+" · "+person.V("Geburt")+" · Fall "+v+"?"))return false;
+           next["fallId"]=existing.Id;
+        }
         if (next.V("fallId") == "")
         {
             if (k == "Patient" && state["Patient"].Any(x => x.V(k).Equals(v, StringComparison.OrdinalIgnoreCase)) && !Confirm("Name bereits vorhanden. Neue Person anlegen? Für vorhandene Personen über Patienten planen.")) return false;
-            if (next.V("patientId") == "") { changes.Add(new("Patient", null, next)); next["patientId"] = "$ref:0"; }
+            if(next.V("patientId")==""&&next.V("Patient")=="")throw new InvalidOperationException("Zuerst den Patienten oder eine bestehende Fallnummer eingeben."); if (next.V("patientId") == "") { changes.Add(new("Patient", null, next)); next["patientId"] = "$ref:0"; }
             next["fallId"] = "$ref:" + changes.Count; changes.Add(new("Fall", null, next));
         }
         changes.Add(new("Termin", null, next));

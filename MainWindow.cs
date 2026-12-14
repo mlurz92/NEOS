@@ -60,23 +60,32 @@ partial class MainWindow : Form
         surface.Padding = new(P(12), P(9), P(12), 0); bar.Padding = new(P(5)); foot.Height = P(29); body.Padding = new(0, P(10), 0, 0);
         surface.Controls.AddRange(new Control[] { body, bar, foot }); Controls.AddRange(new Control[] { surface, side, top });
         Reload(); Go(0);
-        timer.Tick += (s, e) =>
-        {
-            if (OwnedForms.Length > 0 || grids.Any(g => !g.IsDisposed && g.IsCurrentCellDirty) || search?.Focused == true || !ContainsFocus) return;
-            try { if (Reload(false)) Render(); } catch (Exception ex) { foot.Text = "Verbindung prüfen · " + ex.Message; }
-        }; timer.Start();
-        FormClosed += (s, e) => timer.Dispose();
+        timer.Tick += async (s,e)=>{
+            if(Program.Local || !CanPoll())return;
+            timer.Stop();long before=revision;
+            try{
+                var result=await Task.Run(()=>Program.Call(new(before)));
+                if(!IsDisposed&&revision==before&&CanPoll()&&result.Data!=null){Install(result);Render();}
+            }catch(Exception ex){if(!IsDisposed)foot.Text="Verbindung prüfen · Änderungen vor erneutem Speichern abgleichen";Program.Log(ex);}
+            finally{if(!IsDisposed)timer.Start();}
+        };timer.Start();
+        FormClosed+=(s,e)=>timer.Dispose();
     }
-    bool Reload(bool force = true)
-    {
-        var res = Program.Call(new(force ? -1 : revision)); if (res.Data == null) return false;
-        state = res.Data; role = res.Role; revision = res.Revision; visits = Join(state).OrderBy(r => Date(r.V("Datum"))).ThenBy(r => r.V("Zeit")).ToList(); return true;
+    bool CanPoll()=>!IsDisposed&&OwnedForms.Length==0&&!grids.Any(g=>!g.IsDisposed&&g.IsCurrentCellDirty)&&search?.Focused!=true&&ContainsFocus;
+    void Install(Reply res){
+        state=res.Data;role=res.Role;revision=res.Revision;visits=Join(state).OrderBy(r=>Date(r.V("Datum"))).ThenBy(r=>r.V("Zeit")).ToList();
+        nav[9].Enabled=!Policy.Limited(role);
+        if(page==9&&!nav[9].Enabled)page=0;
     }
+    void Reload()=>Install(Program.Call(new(-1)));
     void Status(string text = "") { foot.Text = $"  TESTVERSION   •   Nur fiktive Daten     |     {role}    ·    Stand {revision}     |     " + text; }
     bool Save(List<Change> changes, out string[] ids)
     {
         ids = null;
-        try { var r = Program.Call(new(revision, changes, "write")); ids = r.Ids; Reload(); if (revision != r.Revision) { revision = r.Revision; Status("Weitere Änderung eingetroffen. Bitte neu laden."); return true; } Status("Gespeichert   ·   " + DateTime.Now.ToString("T")); return true; }
+        try { var r = Program.Call(new(revision, changes, "write")); ids = r.Ids;
+        if(r.Role!=role || r.Updates==null){Reload();BeginInvoke(Render);return false;}
+        Schedule.Apply(state,visits,r.Updates);revision=r.Revision;
+        Status("Gespeichert   ·   " + DateTime.Now.ToString("T")); return true; }
         catch (Exception e) { Status("Speicherstand unklar · Neu laden"); Program.Error(new Exception("Speicherung nicht bestätigt. Bitte neu laden.\n" + e.Message)); return false; }
     }
     bool Write(params Change[] changes) => Save(changes.ToList(), out _);
@@ -105,7 +114,7 @@ partial class MainWindow : Form
                 search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Apply(); } }; bar.Controls.Add(search); Tool("Filtern", Apply, true); Tool("×", () => { filter = ""; Render(); });
             }
             if (page is 0 or 1 or 2 or 3 or 5 or 9) Tool("Felder …", FilterDialog); Tool("Neu laden", () => { Reload(); Render(); });
-            if (role is "Arzt" or "Admin") Tool("Ausgabe ▾", ExportMenu);
+            if (role is "Arzt" or "Admin" && (Program.Local||page==9)) Tool("Ausgabe ▾", ExportMenu);
             Status("Tabellen direkt bearbeiten   ·   Rechtsklick für Aktionen");
             switch (page)
             {

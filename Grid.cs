@@ -110,7 +110,7 @@ partial class MainWindow
         };
         if (grids.Count == 0) active = g; grids.Add(g); return g;
     }
-    void Menu(DataGridView g, string title, Action<Row> action)
+    void RowMenu(DataGridView g, string title, Action<Row> action)
     {
         g.ContextMenuStrip ??= new(); g.ContextMenuStrip.Items.Add(title, null, (s, e) => { g.EndEdit(); var r = Current(g); if (r != null && r.Id != "") action(r); else Status("Zuerst einen gespeicherten Eintrag auswählen."); });
     }
@@ -123,7 +123,7 @@ partial class MainWindow
     DataGridView Standard(string table, string fields, IEnumerable<Row> rows, Func<Row> fresh, string locked = "")
     {
         var g = Grid(fields, rows, (r, k, v) => Upsert(table, r, k, v), fresh, locked);
-        if (role != "Lesen") Menu(g, "Eintrag löschen", r => { if (Confirm("Eintrag endgültig löschen?") && Write(new Change(table, r, null))) { if (g.FindForm() == this) Render(); else g.Rows.Remove(g.CurrentRow); } }); return g;
+        if (role != "Lesen") RowMenu(g, "Eintrag löschen", r => { if (Confirm("Eintrag endgültig löschen?") && Write(new Change(table, r, null))) { if (g.FindForm() == this) Render(); else g.Rows.Remove(g.CurrentRow); } }); return g;
     }
     void New(DataGridView g)
     {

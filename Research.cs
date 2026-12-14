@@ -13,10 +13,14 @@ static class Research
         var consents = s["Gespräch"].ToDictionary(x => x.V("terminId"));
         foreach (var t in s["Termin"])
         {
-            var f = cases[t.V("fallId")]; var p = patients[f.V("patientId")]; var r = new Row(t);
-            foreach (var a in f.Concat(p)) if (a.Key != "id") r[a.Key] = a.Value;
-            r["Alter"] = Age(r.V("Geburt"), r.V("Datum")); r["Aufklärung"] = consents.GetValueOrDefault(t.Id)?.V("Status") ?? "Fehlt"; yield return r;
+            var f = cases[t.V("fallId")]; var p = patients[f.V("patientId")]; yield return Merge(t,f,p,consents.GetValueOrDefault(t.Id));
         }
+    }
+    public static Row Merge(Row t,Row f,Row p,Row consent){
+        var r=new Row(t);
+        foreach(var a in f.Concat(p))if(a.Key!="id")r[a.Key]=a.Value;
+        r["Alter"]=Age(r.V("Geburt"),r.V("Datum"));
+        r["Aufklärung"]=consent?.V("Status")??"Fehlt";return r;
     }
     public static bool Match(Row r, string term)
     {
@@ -37,7 +41,7 @@ static class Research
     }
     public static bool Fits(Row r, IEnumerable<Row> children, string filter)
     {
-        return filter.Split('|').Any(group =>
+        if(string.IsNullOrWhiteSpace(filter))return true;return filter.Split('|').Any(group =>
         {
             var terms = group.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             foreach (var type in new[] { "Device", "Team", "Wert" })

@@ -19,19 +19,29 @@ class State : Dictionary<string, List<Row>>
 }
 record Change(string Table, Row Before, Row After);
 record Request(long Revision, List<Change> Changes = null, string Action = "read");
-record Reply(long Revision = -1, State Data = null, string Role = "", string Error = "", string[] Ids = null);
+record Delta(string Table,string Id,Row Value);
+record Reply(long Revision = -1, State Data = null, string Role = "", string Error = "", string[] Ids = null, List<Delta> Updates=null);
 class Store : IDisposable
 {
     readonly SqliteConnection db;
     readonly Dictionary<string, string[]> fields = new();
-    public Store(string path)
+    readonly string password;
+    public Store(string path,string key)
     {
-        db = new(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()); db.Open();
-        if (Convert.ToInt32(Cmd("PRAGMA user_version").ExecuteScalar()) > 1) throw new Exception("Datenbank ist neuer als die Anwendung.");
+        if(string.IsNullOrWhiteSpace(key) || key.Length<32)throw new InvalidOperationException("Datenbankschlüssel fehlt.");
+        password=key;
+        db = new(new SqliteConnectionStringBuilder { DataSource = path,Password=key, ForeignKeys = true, Pooling = false }.ToString());
+        try{
+        db.Open();
+        if(string.IsNullOrWhiteSpace(Cmd("PRAGMA cipher_version").ExecuteScalar()?.ToString()))throw new InvalidOperationException("Verschlüsselungsmodul fehlt.");
+        Cmd("PRAGMA temp_store=MEMORY;PRAGMA secure_delete=ON;PRAGMA synchronous=FULL;PRAGMA trusted_schema=OFF;").ExecuteNonQuery();
+        if((string)Cmd("PRAGMA quick_check").ExecuteScalar()!="ok")throw new InvalidOperationException("Datenbankprüfung fehlgeschlagen.");
+        if (Convert.ToInt32(Cmd("PRAGMA user_version").ExecuteScalar()) > 2) throw new Exception("Datenbank ist neuer als die Anwendung.");
         Cmd(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"))).ExecuteNonQuery();
         foreach (var t in Read("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").Select(x => x["name"]))
             fields[t] = Read($"PRAGMA table_info([{t}])").Select(x => x["name"]).Skip(1).ToArray();
         if (Revision() == 0 && Read("SELECT * FROM Stamm").Count == 0) Run(new(0, Defaults()), "System", "Admin");
+        }catch{db.Dispose();throw;}
     }
     SqliteTransaction current;
     SqliteCommand Cmd(string sql, params string[] args)
@@ -49,33 +59,41 @@ class Store : IDisposable
     {
         lock (db)
         {
+            if(q.Action is not ("backup" or "read" or "write" or "export") || string.IsNullOrWhiteSpace(user))throw new InvalidOperationException("Anfrage ungültig.");
             if (role is not ("Admin" or "Lesen" or "Planung" or "Arzt")) throw new Exception("Kein Zugriff.");
             if (q.Action == "backup")
             {
                 if (role != "Admin") throw new Exception("Nur Administration.");
                 string dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(db.DataSource)), "Sicherungen"); Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff") + ".db");
-                using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()); target.Open(); db.BackupDatabase(target);
+                using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path,Password=password, Pooling = false }.ToString()); target.Open(); db.BackupDatabase(target);
+                target.Close();target.Open();
                 using var check = target.CreateCommand(); check.CommandText = "PRAGMA integrity_check"; if ((string)check.ExecuteScalar() != "ok") throw new Exception("Sicherung nicht intakt.");
                 Audit(user, "Sicherung", "", "", Path.GetFileName(path));
             }
             using var tx = db.BeginTransaction(); current = tx;
-            var rev = Revision(); List<string> ids = new();
+            var rev = Revision(); List<string> ids = new(); List<Delta> updates=new();
             if (q.Action == "write")
             {
                 if (role == "Lesen") throw new Exception("Nur Leserecht.");
                 if (q.Revision != rev) throw new Exception("Zwischenzeitliche Änderung. Bitte neu laden und Eingabe prüfen.");
+                if(q.Changes==null||q.Changes.Count is <1 or >2000) throw new InvalidOperationException("Ungültige Transaktionsgröße.");
                 foreach (var op in q.Changes)
                 {
                     string t = op.Table;
-                    if (!fields.TryGetValue(t, out var cols) || t == "Protokoll" || t == "Stamm" && role != "Admin" || role == "Planung" && t is ("Team" or "Wert" or "Device" or "Abfrage")) throw new Exception("Keine Schreibberechtigung.");
+                    if (!fields.TryGetValue(t, out var cols))throw new InvalidOperationException("Tabelle unbekannt.");
+                    Policy.CheckAccess(t,role,op);
                     string id = op.Before?.Id;
                     Row previous = null;
                     if (id != null) { long key = long.Parse(id); previous = Read($"SELECT * FROM [{t}] WHERE id={key}").Single(); }
+                    if(previous!=null && t=="Termin" && previous.V("Status") is "Läuft" or "Erledigt" && op.After==null)throw new InvalidOperationException("Laufende und erledigte Termine sind geschützt.");
                     if (op.After == null) Cmd($"DELETE FROM [{t}] WHERE id=@p0", id).ExecuteNonQuery();
                     else
                     {
                         var vals = cols.Select(k => { var v = op.After.V(k); return v.StartsWith("$ref:") && k.EndsWith("Id") ? ids[int.Parse(v[5..])] : v; }).ToArray();
+                        var normalized=new Row();for(int i=0;i<cols.Length;i++)normalized[cols[i]]=vals[i];
+                        Policy.Normalize(t,normalized,previous,role);
+                        vals=cols.Select(k=>normalized[k]).ToArray();
                         if (id == null)
                         {
                             var names = string.Join(",", cols.Select(k => "[" + k + "]")); var pars = string.Join(",", cols.Select((k, i) => "@p" + i));
@@ -87,13 +105,15 @@ class Store : IDisposable
                             Cmd($"UPDATE [{t}] SET {sets} WHERE id=@p{cols.Length}", vals.Append(id).ToArray()).ExecuteNonQuery();
                         }
                     }
-                    ids.Add(id); Audit(user, t, id, JsonSerializer.Serialize(previous), JsonSerializer.Serialize(op.After == null ? null : Read($"SELECT * FROM [{t}] WHERE id={long.Parse(id)}").Single()));
+                    var saved=op.After==null?null:Read($"SELECT * FROM [{t}] WHERE id={long.Parse(id)}").Single();
+                    ids.Add(id); updates.Add(new(t,id,Policy.Project(t,saved,role)));
+                    Audit(user,t,id,JsonSerializer.Serialize(previous),JsonSerializer.Serialize(saved));
                 }
             }
-            else if (q.Action == "export") { if (role is "Lesen" or "Planung") throw new Exception("Export gesperrt."); Audit(user, "Export", "", "", "Ausgabe angefordert"); }
+            else if (q.Action == "export") { if(q.Revision!=rev)throw new InvalidOperationException("Stand geändert. Neu laden."); if (role is "Lesen" or "Planung") throw new Exception("Export gesperrt."); Audit(user, "Export", "", "", "Ausgabe angefordert"); }
             long next = Revision(); State data = null;
-            if (q.Action == "read" && next != q.Revision) { data = new(); foreach (string t in fields.Keys) data[t] = t == "Protokoll" && role != "Admin" ? new() : Read($"SELECT * FROM [{t}]" + (t == "Protokoll" ? " ORDER BY id DESC LIMIT 500" : "")); }
-            tx.Commit(); return new(next, data, role, "", ids.ToArray());
+            if (q.Action == "read" && next != q.Revision) { data = new(); foreach (string t in fields.Keys) data[t] = Policy.Hidden(t,role)?new():Read($"SELECT * FROM [{t}]" + (t == "Protokoll" ? " ORDER BY id DESC LIMIT 500" : "")).Select(x=>Policy.Project(t,x,role)).ToList(); }
+            tx.Commit(); return new(next, data, role, "", ids.ToArray(),updates);
         }
     }
     void Audit(string u, string t, string id, string a, string b) => Cmd("INSERT INTO Protokoll(UTC,Benutzer,Tabelle,Schlüssel,Vorher,Nachher) VALUES(@p0,@p1,@p2,@p3,@p4,@p5)", DateTime.UtcNow.ToString("O"), u, t, id, a, b).ExecuteNonQuery();

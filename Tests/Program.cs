@@ -1,7 +1,8 @@
 using static Research;
-SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_sqlite3());
+SQLitePCL.Batteries_V2.Init();
+string key=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 string dir=Directory.CreateTempSubdirectory().FullName;
-using var db=new Store(Path.Combine(dir,"test.db"));
+using var db=new Store(Path.Combine(dir,"test.db"),key);
 Reply Run(Request q,string role="Admin")=>db.Run(q,"Test",role);
 void Check(bool ok){if(!ok)throw new Exception("Test fehlgeschlagen");}
 void Reject(Action a){try{a();}catch{return;}throw new Exception("Aktion akzeptiert");}
@@ -17,7 +18,7 @@ Check(!Fits(rows[0],Children(data,rows[0].Id),"Device.Produkt=Demo 2;Device.Anza
 Reject(()=>Run(new(s.Revision,new(){new("Aufgabe",null,new()),new("Patient",data["Patient"][0],null)},"write")));
 Check(Run(new(-1)).Data["Aufgabe"].Count==0);
 Run(new(-1,null,"backup"));
-using var copy=new Store(Directory.GetFiles(dir,"*.db",SearchOption.AllDirectories).Single(x=>x.Contains("Sicherungen")));
+using var copy=new Store(Directory.GetFiles(dir,"*.db",SearchOption.AllDirectories).Single(x=>x.Contains("Sicherungen")),key);
 Check(copy.Run(new(-1),"Test","Admin").Data["Termin"].Count==12);
 Console.WriteLine("OK: Relationen, Alter, Filter, Leserecht, Versionskonflikt, Rollback, Backup und Wiederöffnung");
 var encoded=System.Text.Json.JsonSerializer.Serialize(s);

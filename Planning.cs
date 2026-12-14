@@ -5,27 +5,18 @@ partial class MainWindow
     IEnumerable<Row> Selected(bool all = false)
     {
         var list = visits.Where(r => all || (week ? Date(r.V("Datum")) >= Monday && Date(r.V("Datum")) < Monday.AddDays(7) : r.V("Datum") == Day(day))).ToList();
-        foreach (var group in list.Where(x => x.V("Status") != "Abgesagt").GroupBy(x => x.V("Datum")))
-        {
-            foreach (var a in group) foreach (var b in group)
-                {
-                    if (a == b || !TimeOnly.TryParse(a.V("Zeit"), out var t) || !TimeOnly.TryParse(b.V("Zeit"), out var u)) continue;
-                    int Dur(Row x) => int.TryParse(x.V("Minuten"), out int n) ? n : 30;
-                    if ((u - t).TotalMinutes >= Dur(a) && (t - u).TotalMinutes >= Dur(b)) continue;
-                    if (a.V("Bereich") != "" && a.V("Bereich") == b.V("Bereich") || a.V("Personal") != "" && a.V("Personal") == b.V("Personal") || a.V("patientId") == b.V("patientId")) a["Konflikt"] = "Überschneidung mit " + b.V("Zeit") + " · " + b.V("Bereich");
-                }
-        }
-        return list.Where(FitsFilter);
+        Schedule.Mark(visits,state["Team"]);
+        return list.Where(FitsFilter).OrderBy(x=>Date(x.V("Datum"))).ThenBy(x=>x.V("Zeit"));
     }
     DataGridView VisitGrid(IEnumerable<Row> items, string area, bool small = false)
     {
         var g = Grid(small ? Basic : Full, items, VisitEdit, () => { var r = Blank(area); if (page == 3) r["Art"] = "Intervention"; return r; }, "Aufklärung Alter", small);
-        Menu(g, "Devices, Team und Zusatzfelder", Details);
+        if(!Policy.Limited(role))RowMenu(g, "Devices, Team und Zusatzfelder", Details);
         if (role != "Lesen")
         {
-            Menu(g, "Aufklärung planen", AddConsent);
-            Menu(g, "Termin kopieren", r => { var t = new Row(state.Find("Termin", r.Id)) { ["Status"] = "Geplant", ["IstMin"] = "", ["Ergebnis"] = "", ["Erfolg"] = "", ["Komplikationen"] = "", ["FollowUp"] = "" }; if (Write(new Change("Termin", null, t))) Render(); });
-            Menu(g, "Termin löschen", r => { if (Confirm("Termin löschen? Zugeordnete Details verhindern das Löschen.") && Write(new Change("Termin", r, null))) Render(); });
+            RowMenu(g, "Aufklärung planen", AddConsent);
+            RowMenu(g, "Termin kopieren", r => { var t = new Row(state.Find("Termin", r.Id)) { ["Status"] = "Geplant", ["IstMin"] = "", ["Ergebnis"] = "", ["Erfolg"] = "", ["Komplikationen"] = "", ["FollowUp"] = "" }; if (Write(new Change("Termin", null, t))) Render(); });
+            if(!Policy.Limited(role))RowMenu(g, "Termin löschen", r => { if (Confirm("Termin löschen? Zugeordnete Details verhindern das Löschen.") && Write(new Change("Termin", r, null))) Render(); });
         }
         return g;
     }
@@ -38,7 +29,7 @@ partial class MainWindow
     {
         var rows = from c in state["Gespräch"] join v in visits on c.V("terminId") equals v.Id where c.V("Datum") == Day(day) orderby c.V("Zeit") select new Row(c) { ["Patient"] = v.V("Patient"), ["Station"] = v.V("Station"), ["Bereich"] = v.V("Bereich"), ["Untersuchung"] = v.V("Untersuchung") };
         var g = Grid(compact ? Consent[6..] : Consent, rows.Where(FitsFilter), (r, k, v) => Upsert("Gespräch", r, k, v), null, "Patient Station Bereich Untersuchung", compact);
-        if (role != "Lesen") Menu(g, "Aufklärung löschen", r => { if (Confirm("Aufklärung entfernen?") && Write(new Change("Gespräch", r, null))) Render(); }); return g;
+        if (!Policy.Limited(role)) RowMenu(g, "Aufklärung löschen", r => { if (Confirm("Aufklärung entfernen?") && Write(new Change("Gespräch", r, null))) Render(); }); return g;
     }
     void PickConsent()
     {
@@ -61,17 +52,17 @@ partial class MainWindow
             if (consent && i % 2 == 0) layout.SetColumnSpan(card, 2);
         }
         scroll.Controls.Add(layout); body.Controls.Add(scroll);
-        if (visits.Count == 0 && role == "Admin") Tool("Fiktive Testdaten laden", Seed, true);
+        if (Program.Local && visits.Count == 0 && role == "Admin") Tool("Fiktive Testdaten laden", Seed, true);
         Status($"{selected.Count} Termine    ·    {selected.Count(x => x.V("Konflikt") != "")} mit Überschneidung    ·    Rechtsklick für Details");
     }
-    void Seed() { if (Confirm("12 fiktive Termine am gewählten Datum anlegen?") && Write(Demo(day).ToArray())) Render(); }
+    void Seed() { if (Program.Local && Confirm("12 fiktive Termine am gewählten Datum anlegen?") && Write(Demo(day).ToArray())) Render(); }
     void ListPage()
     {
         if (page == 5) { body.Controls.Add(Card("Aufklärungen   ·   " + Day(day), Consents(false), PickConsent)); return; }
         var items = Selected(page == 3).Where(x => page != 3 || x.V("Art") == "Intervention").ToList();
         var g = VisitGrid(items, Names("Bereich").FirstOrDefault() ?? "");
         body.Controls.Add(Card((page == 3 ? "Interventionen   ·   alle Termine" : week ? "Patientenwoche   ·   KW " + ISOWeek.GetWeekOfYear(day) : "Tagesplanung   ·   " + Day(day)) + "    /    " + items.Count, g, () => New(g)));
-        Tool("Details", () => { if (Current(g) is Row r && r.Id != "") Details(r); else Status("Termin auswählen."); });
+        if(!Policy.Limited(role))Tool("Details", () => { if (Current(g) is Row r && r.Id != "") Details(r); else Status("Termin auswählen."); });
         Status(string.Join("     •     ", items.GroupBy(x => x.V("Status")).Select(x => x.Key + "  " + x.Count())));
     }
     Form Dialog(string title) => new() { Text = title, StartPosition = FormStartPosition.CenterParent, Size = new(P(1040), P(530)), Font = Font, Icon = Icon, BackColor = pale, Padding = new(P(10)) };
@@ -95,8 +86,8 @@ partial class MainWindow
         {
             grids.RemoveAll(x => x.IsDisposed); Clear(lower); var p = Current(g); if (p == null || p.Id == "") return;
             var h = Grid("Datum Zeit Fallnummer Station Diagnose Untersuchung Bereich Status Aufklärung Alter", visits.Where(v => v.V("patientId") == p.Id));
-            Menu(h, "Material und Team", Details);
-            if (role != "Lesen") Menu(h, "Weiterer Termin im selben Fall", v => { var r = Blank(Names("Bereich").FirstOrDefault() ?? ""); r["fallId"] = v.V("fallId"); if (Write(new Change("Termin", null, r))) Go(1); });
+            if(!Policy.Limited(role))RowMenu(h, "Material und Team", Details);
+            if (role != "Lesen") RowMenu(h, "Weiterer Termin im selben Fall", v => { var r = Blank(Names("Bereich").FirstOrDefault() ?? ""); r["fallId"] = v.V("fallId"); if (Write(new Change("Termin", null, r))) Go(1); });
             lower.Controls.Add(Card("Historie   ·   " + p.V("Patient") + "   /   + neuer Fall am " + Day(day), h, () => { var r = Blank(Names("Bereich").FirstOrDefault() ?? ""); r["patientId"] = p.Id; if (VisitEdit(r, "Status", "Geplant")) Go(1); }));
         }
         g.SelectionChanged += (s, e) => { if (!g.IsDisposed && !lower.IsDisposed) History(); }; History();

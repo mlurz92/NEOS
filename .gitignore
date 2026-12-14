@@ -7,3 +7,9 @@ Data/
 *.pfx
 *.key
 *.user
+*.xlsx
+*.recovery
+*.cer
+*.zip.*
+Pakete/
+Windows/

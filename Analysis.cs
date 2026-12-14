@@ -20,7 +20,7 @@ partial class MainWindow
         {
             Tab(tabs, "Protokoll", Grid("UTC Benutzer Tabelle Schlüssel Vorher Nachher", state["Protokoll"].Where(FitsFilter)));
             Tool("Sicherung", () => { Program.Call(new(-1, null, "backup")); Reload(); Render(); Status("Sicherung erstellt und geprüft."); }, true);
-            if (visits.Count == 0) Tool("Testdaten", Seed);
+            if (Program.Local && visits.Count == 0) Tool("Testdaten", Seed);
         }
         Status("Farbe als sechsstelliger HEX-Wert ohne #     ·     Inaktiv = Ja zum Ausblenden     ·     Änderungen gelten beim nächsten Laden");
     }
@@ -32,7 +32,7 @@ partial class MainWindow
         var dev = list.SelectMany(r => children[r.Id].Where(x => x.V("_type") == "Device").Select(x => new Row(x) { ["Datum"] = r.V("Datum"), ["Untersuchung"] = r.V("Untersuchung") })).ToList();
         var tabs = Tabs();
         var results = Grid("Datum Patient Geburt Alter Geschlecht Untersuchung Personal Diagnose Indikation Devices IstMin Status Bereich Station ITN Fallnummer", list);
-        Menu(results, "Dokumentation", Details); Tab(tabs, "Interventionen", results);
+        RowMenu(results, "Dokumentation", Details); Tab(tabs, "Interventionen", results);
         Tab(tabs, "Device-Zeilen", Grid("terminId Datum Untersuchung " + Devices, dev));
         List<Row> stats = new();
         foreach (string k in new[] { "Alter", "IstMin", "Minuten" })
@@ -54,7 +54,7 @@ partial class MainWindow
         }
         var bars = Grid("Merkmal Gruppe N Anteil Verteilung", counts); bars.Columns["Verteilung"].DefaultCellStyle.ForeColor = blue; bars.Columns["Verteilung"].MinimumWidth = P(285); Tab(tabs, "Verteilungen", bars);
         var queries = Standard("Abfrage", "Name Filter", state["Abfrage"], () => new());
-        Menu(queries, "Abfrage laden", r => { filter = r.V("Filter"); Render(); }); Tab(tabs, "Gespeicherte Abfragen", queries);
+        RowMenu(queries, "Abfrage laden", r => { filter = r.V("Filter"); Render(); }); Tab(tabs, "Gespeicherte Abfragen", queries);
         if (role is "Arzt" or "Admin") Tool("Abfrage speichern", () => { string text = Microsoft.VisualBasic.Interaction.InputBox("Name der Abfrage", "NEOS"); if (text.Trim() != "" && Write(new Change("Abfrage", null, Row.Of("Name Filter", text, search.Text)))) { Apply(); } });
         Tool("Filterhilfe", () => MessageBox.Show("UND mit ;    ODER mit |    Teiltext mit :    Exakt mit =\n\nAlter>=60; Geschlecht=w; Device.Produkt:Demo\nDatum>=01.01.2026; Team.Rolle=Assistenz\nWert.Feld=NIHSS; Wert.Wert>=6\n\nGerätebedingungen müssen dieselbe Device-Zeile treffen. Alle Geräte der gefundenen Interventionen werden angezeigt.", "Filter"));
         string Avg(string k) { var a = list.Select(r => int.TryParse(r.V(k), out int n) ? (double?)n : null).Average(); return a?.ToString("F1") ?? "–"; }

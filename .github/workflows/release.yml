@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/releases/v1.1.0-preview.10.md'
+      - '.github/releases/v1.1.0-preview.11.md'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 permissions:
@@ -44,13 +44,13 @@ jobs:
           }
           $bom = [ordered]@{bomFormat='CycloneDX';specVersion='1.5';version=1;components=@($components)+@($files)}
           $bom | ConvertTo-Json -Depth 10 | Set-Content SBOM.json -Encoding utf8
-          "Commit $env:GITHUB_SHA | UTC $([datetime]::UtcNow.ToString('o')) | SDK $(dotnet --version) | Schema 2 + Peer 7 + Wire 10 | Nur Testdaten" | Add-Content Tests-Windows.txt
-          Compress-Archive -Path out/* -DestinationPath NEOS_Portable_1.1.0-preview.10_win-x64.zip
-          git archive --format zip -o NEOS_Source_1.1.0-preview.10.zip HEAD
+          "Commit $env:GITHUB_SHA | UTC $([datetime]::UtcNow.ToString('o')) | SDK $(dotnet --version) | Schema 2 + Peer 7 + Wire 11 | Nur Testdaten" | Add-Content Tests-Windows.txt
+          Compress-Archive -Path out/* -DestinationPath NEOS_Portable_1.1.0-preview.11_win-x64.zip
+          git archive --format zip -o NEOS_Source_1.1.0-preview.11.zip HEAD
       - name: Verify the exact extracted ZIP
         timeout-minutes: 3
         run: |
-          Expand-Archive NEOS_Portable_1.1.0-preview.10_win-x64.zip -DestinationPath check
+          Expand-Archive NEOS_Portable_1.1.0-preview.11_win-x64.zip -DestinationPath check
           $p = Start-Process ./check/NEOS.exe -ArgumentList '--smoke' -PassThru -Wait
           if ($p.ExitCode -ne 0 -or !(Test-Path ./check/smoke.ok)) {
             Get-Content check/smoke-failure.txt,check/NEOS.log -ErrorAction SilentlyContinue
@@ -99,7 +99,7 @@ jobs:
             SHA256SUMS.txt
             Tests-Windows.txt
             TESTSTATUS.md
-            .github/releases/v1.1.0-preview.10.md
+            .github/releases/v1.1.0-preview.11.md
           include-hidden-files: true
       - uses: actions/upload-artifact@v4
         with:
@@ -121,8 +121,8 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS.txt
-          tag=v1.1.0-preview.10
-          gh release create "$tag" NEOS_Setup_*.exe NEOS_*.zip SBOM.json SHA256SUMS.txt Tests-Windows.txt TESTSTATUS.md --target "$GITHUB_SHA" --prerelease --title "NEOS 1.1 Preview 10 · Windows x64 · Nur Testdaten" --notes-file .github/releases/v1.1.0-preview.10.md
+          tag=v1.1.0-preview.11
+          gh release create "$tag" NEOS_Setup_*.exe NEOS_*.zip SBOM.json SHA256SUMS.txt Tests-Windows.txt TESTSTATUS.md --target "$GITHUB_SHA" --prerelease --title "NEOS 1.1 Preview 11 · Windows x64 · Nur Testdaten" --notes-file .github/releases/v1.1.0-preview.11.md
           gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,assets:[.assets[].name]}'
           gh release download "$tag" --dir verify
           cd verify

@@ -48,11 +48,11 @@ sealed class Mesh : IDisposable
         me = nodes.Single(n => n.Fingerprint == Pin(cert));
         if (!me.Account.Equals(account, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Falsches Windows-Konto.");
         others = nodes.Where(n => n != me).ToArray();
-        group = Entry.Digest("NEOS-Peer-10/" + JsonSerializer.Serialize(nodes.OrderBy(n => n.Fingerprint, StringComparer.Ordinal).Select(n => new { n.Fingerprint, n.Account, n.Role })));
+        group = Entry.Digest("NEOS-Peer-11/" + JsonSerializer.Serialize(nodes.OrderBy(n => n.Fingerprint, StringComparer.Ordinal).Select(n => new { n.Fingerprint, n.Account, n.Role })));
         members = nodes;
         db.Enroll(group, me.Fingerprint, initialize);
         db.VerifyChain(nodes);
-        group = Entry.Digest("NEOS-Wire-10/" + group);
+        group = Entry.Digest("NEOS-Wire-11/" + group);
         listener = new(BindAddress(me.Address), me.Port);
     }
     public Task Initial { get; private set; } = Task.CompletedTask;
@@ -125,6 +125,15 @@ sealed class Mesh : IDisposable
         Send(s, new(group, "next", head, db.Missing(p.Known), Conflict: Blocked));
         if (!Blocked && p.Known.Length > head.Index) Wake();
     }
+    public Node Reviewer => Store.Reviewer(members);
+    public bool CanReview => me == Reviewer;
+    public TaskChoice InspectChoice() => CanReview ? db.InspectChoice(members) : throw new InvalidOperationException("Keine Freigabeberechtigung.");
+    public void Decide(TaskChoice view, string chosen, string reason)
+    {
+        db.Decide(members, me, cert, view, chosen, reason);
+        Status = "P2P · Entscheidung gespeichert · Abgleich offen";
+        Wake();
+    }
     public bool Blocked => db.Blocked;
     public List<Row> Issues() => db.Issues();
     readonly SemaphoreSlim pending = new(0, 1);
@@ -145,7 +154,7 @@ sealed class Mesh : IDisposable
                     {
                         var tip = db.Tip();
                         using var s = Connect(node);
-                        Send(s, new(group, "pull", tip, null, db.Known()));
+                        Send(s, new(group, "pull", tip, null, db.PullInventory()));
                         var p = Read(s); last = DateTime.Now;
                         if (p.Op == "behind") { contacts[node] = ("Gegenstelle zurück", last, null); break; }
                         if (p.Op != "next") throw new InvalidDataException();
@@ -194,6 +203,7 @@ sealed class Mesh : IDisposable
     public Reply Call(Request q) => Execute(q, null);
     Reply Execute(Request q, long? draftId)
     {
+        if (q.Epoch == "task-choice/1") throw new InvalidOperationException("Konfliktdialog verwenden.");
         if (q.Action == "export") throw new InvalidOperationException("Export im Peer-Test gesperrt.");
         if (q.Action != "write") return db.Run(q, me.Account, me.Role);
         if (Blocked) throw new Unsent("Konflikt gesichert. Schreiben gesperrt.");

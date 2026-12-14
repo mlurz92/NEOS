@@ -149,6 +149,7 @@ partial class Store
         {
             var seen = Known().ToHashSet();
             if (seen.Contains(e.Hash)) return;
+            if (e.Write.Epoch == Decision) { Finish(e, members); return; }
             Validate(e, seen);
             var prior = Read("SELECT Source,Sequence,Hash FROM PeerLog WHERE id>0").Where(r => r.V("Source") == e.Device).ToArray();
             if (e.Sequence != prior.Length + 1 || prior.Any(r => !e.Dependencies.Contains(r.V("Hash")))) throw new InvalidDataException("Ursprungsfolge ungültig.");
@@ -162,4 +163,103 @@ partial class Store
         }
     }
     public Reply Apply(Entry e, long? draftId = null, bool incoming = false) => Run(e.Write, e.Actor, e.Role, e, draftId, incoming);
+}
+
+record TaskChoice(string Id, string Title, string Field, Entry Local, Entry Remote);
+partial class Store
+{
+    const string Decision = "task-choice/1";
+    public static Node Reviewer(Node[] nodes) => nodes.Where(n => n.Role == "Admin")
+        .OrderBy(n => n.Fingerprint, StringComparer.Ordinal).FirstOrDefault();
+    public string[] PullInventory()
+    {
+        lock (db) return Known().Concat(Issues().Select(x => x.V("Kennung"))).ToArray();
+    }
+    static bool EqualFields(Row a, Row b, string except = null) =>
+        a != null && b != null && a.Keys.Union(b.Keys).All(k => k == except || a.V(k) == b.V(k));
+    public TaskChoice InspectChoice(Node[] nodes)
+    {
+        lock (db)
+        {
+            var pending = Read("SELECT Hash,Payload FROM PeerIssue").Single();
+            var remote = JsonSerializer.Deserialize<Entry>(pending.V("Payload"));
+            remote.Verify(nodes);
+            var known = Known().ToHashSet();
+            Validate(remote, known);
+            var extra = known.Except(remote.Dependencies).ToArray();
+            if (extra.Length != 1 || remote.Hash != pending.V("Hash")) throw new InvalidOperationException("Weitere Änderungen vorhanden.");
+            var local = JsonSerializer.Deserialize<Entry>((string)Cmd("SELECT Payload FROM PeerLog WHERE Hash=@p0", extra[0]).ExecuteScalar());
+            local.Verify(nodes);
+            if (local.Hash != extra[0] || local.Device == remote.Device ||
+                !local.Dependencies.SequenceEqual(remote.Dependencies) ||
+                new[] { local, remote }.Any(x => x.Write.Epoch == Decision || x.Write.Changes.Count != 1 ||
+                    x.Write.Changes[0].Table != "Aufgabe" || x.Write.Changes[0].Before == null || x.Write.Changes[0].After == null))
+                throw new InvalidOperationException("Keine parallelen Einzeländerungen einer Aufgabe.");
+            var a = local.Write.Changes.Single(); var b = remote.Write.Changes.Single();
+            if (!long.TryParse(a.Before.Id, out var id) || !EqualFields(a.Before, b.Before))
+                throw new InvalidOperationException("Unterschiedliche Ausgangslage.");
+            var currentRow = Read($"SELECT * FROM Aufgabe WHERE id={id}").Single();
+            foreach (var field in new[] { "Beschreibung", "Bemerkung" })
+            {
+                if (a.After.V(field) == b.After.V(field) || a.Before.V(field) == a.After.V(field) ||
+                    b.Before.V(field) == b.After.V(field) || !EqualFields(a.Before, a.After, field) ||
+                    !EqualFields(b.Before, b.After, field) || !EqualFields(currentRow, a.After)) continue;
+                var proposed = new Row(b.After);
+                Policy.CheckAccess("Aufgabe", remote.Role, b);
+                Policy.Normalize("Aufgabe", proposed, b.Before, remote.Role);
+                if (EqualFields(proposed, b.After))
+                    return new(a.Before.Id, currentRow.V("Aufgabe"), field, local, remote);
+            }
+            throw new InvalidOperationException("Nur einander widersprechende Änderungen desselben Aufgabenfreitexts sind entscheidbar.");
+        }
+    }
+    public Entry Decide(Node[] nodes, Node actor, X509Certificate2 certificate, TaskChoice view, string chosen, string reason)
+    {
+        lock (db)
+        {
+            if (Reviewer(nodes) != actor) throw new InvalidOperationException("Entscheidung nur am zuständigen Administrationsgerät.");
+            var pair = InspectChoice(nodes);
+            if (pair.Local.Hash != view.Local.Hash || pair.Remote.Hash != view.Remote.Hash)
+                throw new InvalidOperationException("Konflikt erneut prüfen.");
+            var deps = PullInventory().Order(StringComparer.Ordinal).ToArray();
+            var selected = new[] { pair.Local, pair.Remote }.Single(x => x.Hash == chosen);
+            var request = new Request(deps.Length, selected.Write.Changes, "write", Decision, chosen, null, reason.Trim());
+            var sequence = Convert.ToInt64(Cmd("SELECT count(*) FROM PeerLog WHERE Source=@p0", actor.Fingerprint).ExecuteScalar());
+            var signed = new Entry(deps.Length + 1, Root(deps), actor.Account, actor.Role, request)
+            {
+                Network = networkId, Device = actor.Fingerprint, Dependencies = deps,
+                Events = new[] { Guid.NewGuid() }, Sequence = sequence + (pair.Remote.Device == actor.Fingerprint ? 2 : 1)
+            }.Sign(certificate);
+            Finish(signed, nodes);
+            return signed;
+        }
+    }
+    void Finish(Entry decision, Node[] nodes)
+    {
+        decision.Verify(nodes);
+        var pair = InspectChoice(nodes);
+        var keys = PullInventory().ToHashSet();
+        Validate(decision, keys);
+        var q = decision.Write;
+        var chosen = new[] { pair.Local, pair.Remote }.SingleOrDefault(x => x.Hash == q.Project);
+        if (decision.Device != Reviewer(nodes)?.Fingerprint || chosen == null || decision.Dependencies.Length != keys.Count ||
+            string.IsNullOrWhiteSpace(q.Context) || q.Context.Trim().Length is < 5 or > 500 ||
+            JsonSerializer.Serialize(q.Changes) != JsonSerializer.Serialize(chosen.Write.Changes))
+            throw new InvalidDataException("Entscheidung oder Begründung ungültig.");
+        using var tx = db.BeginTransaction(); current = tx;
+        long index = keys.Count - 1;
+        foreach (var e in new[] { pair.Remote, decision })
+        {
+            if (e.Sequence != Convert.ToInt64(Cmd("SELECT count(*) FROM PeerLog WHERE Source=@p0", e.Device).ExecuteScalar()) + 1)
+                throw new InvalidDataException("Sequenzbruch.");
+            Cmd("INSERT INTO PeerLog(id,Hash,Payload,Source,Sequence) VALUES(@p0,@p1,@p2,@p3,@p4)",
+                (++index).ToString(), e.Hash, JsonSerializer.Serialize(e), e.Device, e.Sequence.ToString()).ExecuteNonQuery();
+        }
+        if (Cmd($"UPDATE Aufgabe SET [{pair.Field}]=@p0 WHERE id=@p1", chosen.Write.Changes.Single().After.V(pair.Field), pair.Id).ExecuteNonQuery() != 1 ||
+            Cmd("DELETE FROM PeerIssue WHERE Hash=@p0", pair.Remote.Hash).ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("Konflikt verändert.");
+        Audit(decision.Actor, "Aufgabenentscheidung", pair.Id, pair.Local.Hash + "/" + pair.Remote.Hash,
+            JsonSerializer.Serialize(new { q.Project, q.Context, decision.Transaction }));
+        tx.Commit();
+    }
 }

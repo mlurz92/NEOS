@@ -329,10 +329,37 @@ try
                     Check(task.OrderBy(x => x.Key).SequenceEqual(replicas[a].TaskState().OrderBy(x => x.Key)));
                 }
             }
+            if (collision)
+            {
+                int owner = Array.IndexOf(lab, Store.Reviewer(lab));
+                int other = (owner + 1) % 3;
+                var source = replicas[owner];
+                var pair = source.InspectChoice(lab);
+                var winner = seed % 2 == 0 ? left : right;
+                Reject(() => source.Decide(lab, lab[other], scaleIds[other], pair, winner.Hash, "Prüfung"));
+                Reject(() => source.Decide(lab, lab[owner], scaleIds[owner], pair, winner.Hash, " "));
+                Check(source.Blocked && source.Tip().Index == 2);
+                var answer = source.Decide(lab, lab[owner], scaleIds[owner], pair, winner.Hash, "Fachlich geprüft");
+                Reject(() => source.Decide(lab, lab[owner], scaleIds[owner], pair, winner.Hash, "Wiederholung"));
+                foreach (var replica in replicas)
+                {
+                    if (replica != source)
+                    {
+                        var response = source.Missing(replica.PullInventory());
+                        Check(response.Hash == answer.Hash);
+                        replica.Receive(response, lab);
+                    }
+                    replica.Receive(answer, lab);
+                    replica.VerifyChain(lab);
+                    Check(!replica.Blocked && replica.Tip().Index == 4 && replica.Tip() == source.Tip());
+                    Check(replica.TaskState().V("Beschreibung") == winner.Write.Changes.Single().After.V("Beschreibung"));
+                    Check(replica.TaskState().OrderBy(x => x.Key).SequenceEqual(source.TaskState().OrderBy(x => x.Key)));
+                }
+            }
         }
         catch (Exception ex) { throw new Exception($"Replikation Seed {seed}", ex); }
     }
-    Console.WriteLine("OK: Seeds 0–999, drei Replikate, 800 konvergente Aufgaben, 200 getrennt gesicherte Konflikte mit Schreibsperre");
+    Console.WriteLine("OK: Seeds 0–999, drei Replikate, 800 konvergente Aufgaben, 200 gesperrte und signiert entschiedene Aufgabenkonflikte mit übereinstimmendem Endstand");
 }
 finally
 {

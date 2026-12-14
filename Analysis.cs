@@ -43,6 +43,50 @@ partial class MainWindow
             {
                 Tab(tabs, "Konflikte · Schreibsperre", Grid("Bereich Ursprung Kennung", network.Issues()));
                 Tool("Konflikte", () => tabs.SelectedIndex = tabs.TabCount - 3, true);
+                Tool("Aufgabe prüfen", () =>
+                {
+                    if (!network.CanReview)
+                    {
+                        Status("Zuständiges Administrationskonto · " + (network.Reviewer?.Account ?? "nicht eingerichtet"));
+                        return;
+                    }
+                    try
+                    {
+                        if (grids.Any(g => !g.IsDisposed && g.IsCurrentCellDirty)) { Status("Eingabe zuerst abschließen."); return; }
+                        var view = network.InspectChoice();
+                        using var dialog = new Form { Text = "Aufgabenkonflikt prüfen", StartPosition = FormStartPosition.CenterParent,
+                            ClientSize = new Size(P(790), P(460)), MinimumSize = new Size(P(660), P(430)), Font = F(10, false) };
+                        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5, Padding = new Padding(P(14)) };
+                        dialog.Controls.Add(layout);
+                        for (int i = 0; i < 2; i++) layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+                        foreach (var size in new[] { 15, 13, 44, 14, 14 }) layout.RowStyles.Add(new RowStyle(SizeType.Percent, size));
+                        var title = new TextBox { ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
+                            Text = view.Title + " · " + view.Field + " · ID " + view.Id };
+                        layout.Controls.Add(title, 0, 0); layout.SetColumnSpan(title, 2);
+                        string selection = null;
+                        var save = new Button { Dock = DockStyle.Fill, Text = "Auswahl verbindlich übernehmen", Enabled = false };
+                        var reason = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Begründung (5 bis 500 Zeichen)", MaxLength = 500 };
+                        void RefreshSave() => save.Enabled = selection != null && reason.Text.Trim().Length >= 5;
+                        reason.TextChanged += (_, _) => RefreshSave();
+                        for (int i = 0; i < 2; i++)
+                        {
+                            var version = i == 0 ? view.Local : view.Remote;
+                            var option = new RadioButton { Dock = DockStyle.Fill, Text = (i == 0 ? "Hier" : "Gegenstelle") + " · " + version.Actor + " · " + DateTimeOffset.Parse(version.CreatedUtc).ToLocalTime().ToString("g") };
+                            option.CheckedChanged += (_, _) => { if (option.Checked) { selection = version.Hash; RefreshSave(); } };
+                            layout.Controls.Add(option, i, 1);
+                            layout.Controls.Add(new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
+                                Text = version.Write.Changes.Single().After.V(view.Field) }, i, 2);
+                        }
+                        layout.Controls.Add(reason, 0, 3); layout.SetColumnSpan(reason, 2);
+                        layout.Controls.Add(new Button { Text = "Abbrechen", Dock = DockStyle.Fill, DialogResult = DialogResult.Cancel }, 0, 4);
+                        layout.Controls.Add(save, 1, 4);
+                        save.Click += (_, _) => dialog.DialogResult = DialogResult.OK;
+                        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                        network.Decide(view, selection, reason.Text);
+                        Reload(); Render(); Status("Entscheidung gespeichert · Abgleich ausstehend");
+                    }
+                    catch (Exception err) { Program.Error(err); }
+                });
             }
             var overview = Grid("Adresse Konto Rolle Zustand Kontakt Revision GleichstandHistorie Fingerabdruck", network.Overview());
             overview.Columns["GleichstandHistorie"].HeaderText = "Zuletzt bestätigt (lokale Zeit)";

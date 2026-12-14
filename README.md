@@ -1,4 +1,8 @@
-# NEOS 1.1 Preview 3 · Portable Testversion
+# NEOS 1.1 Preview 4 · Portable Testversion
+
+## Neu · Serverloser Modus
+
+Für eine neue Testgruppe mit vollständigen lokalen Fachdatensätzen zuerst [PEERS.md](PEERS.md) lesen. Alle Teilnehmer müssen vor dem ersten Start eingetragen werden. Die folgende Einzelplatzanleitung gilt nur für den lokalen Modus.
 
 Native Windows-x64-Anwendung für die neuroradiologische Organisation. Dieser Entwicklungsstand ist ausschließlich für fiktive Testdaten bestimmt. Keine Freigabe zur Patientenversorgung. Kein realer Klinikdatenbestand, keine externen Dienste.
 
@@ -14,11 +18,11 @@ Nur fiktive Testdaten verwenden. Keine klinische Freigabe. Die Dateien sind unsi
 Vor Installation SHA256SUMS.txt prüfen. Setup übernimmt keine portable Datenbank. Die Deinstallation belässt selbst erzeugte Daten im Benutzerprofil.
 
 
-[Windows-Pre-Release und Prüfsummen](https://github.com/mlurz92/NEOS/releases/tag/v1.1.0-preview.3) · [Prüfstand](TESTSTATUS.md) · [IT-Betrieb](TECHNIK.md)
+[Windows-Pre-Release und Prüfsummen](https://github.com/mlurz92/NEOS/releases/tag/v1.1.0-preview.4) · [Prüfstand](TESTSTATUS.md) · [IT-Betrieb](TECHNIK.md)
 
 ## Schnellstart
 
-1. NEOS_Portable_1.1.0-preview.3_win-x64.zip vollständig in einen beschreibbaren lokalen Ordner entpacken. Keine gemeinsame Netzwerkfreigabe verwenden.
+1. NEOS_Portable_1.1.0-preview.4_win-x64.zip vollständig in einen beschreibbaren lokalen Ordner entpacken. Keine gemeinsame Netzwerkfreigabe verwenden.
 2. NEOS.exe doppelt anklicken. Die mitgelieferte .NET-Laufzeit bleibt im Programmordner. SQLCipher ist enthalten. Das lokale Windows-Profil schützt den Schlüssel. Vor einem Profilwechsel die Hinweise zur Wiederherstellung lesen. Ältere Klartextdatenbanken werden abgelehnt.
 3. In der Übersicht „Fiktive Testdaten laden“ wählen. Es entstehen zwölf Termine am gewählten Datum. Die Testdaten sind optional. In einem leeren Bestand kann man direkt mit der Eingabe beginnen.
 4. Eine Zelle ändern und mit Tab verlassen. Die Fußzeile bestätigt eine Speicherung. Bei Fehlermeldung den Datenstand über „Neu laden“ prüfen. Eine Änderung nach der anderen abschließen.

@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 static class Vault
 {
     const string KeyFile = "Data/NEOS.key", Recovery = "Data/NEOS.recovery", Database = "Data/NEOS.db";
-    static byte[] Purpose => Encoding.UTF8.GetBytes(Program.Local ? "NEOS/v2/database" : "NEOS/v2/server");
+    static byte[] Purpose => Encoding.UTF8.GetBytes(File.Exists("Data/Peer.key") ? "NEOS/v2/peer" : Program.Local ? "NEOS/v2/database" : "NEOS/v2/server");
     static void NewFile(string path, byte[] bytes)
     {
         using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);

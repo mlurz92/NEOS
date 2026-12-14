@@ -50,7 +50,7 @@ partial class MainWindow : Form
         brand.Controls.Add(LabelOf("Neuroradiologisches Organisations-\nund Ressourcen-System", 171, 5, 329, 46, navy, 12, true));
         brand.Controls.Add(LabelOf("Klinik für Neuroradiologie   |   Klinikum St. Georg Leipzig", 171, 49, 332, 24, ink, 8.7f));
         top.Controls.Add(brand);
-        var profile = LabelOf($"{DateTime.Today:dddd, dd. MMMM yyyy}  \n{Program.User}    ·    {(Program.Local ? "Lokal" : "Kliniknetz")}    ", 0, 0, 350, 82, Color.White, 10, true); profile.Dock = DockStyle.Right; profile.BackColor = Color.FromArgb(78, 2, 47, 83); profile.TextAlign = ContentAlignment.MiddleRight; top.Controls.Add(profile);
+        var profile = LabelOf($"{DateTime.Today:dddd, dd. MMMM yyyy}  \n{Program.User}    ·    {(Program.Local ? "Lokal" : Program.Network != null ? "P2P" : "Kliniknetz")}    ", 0, 0, 350, 82, Color.White, 10, true); profile.Dock = DockStyle.Right; profile.BackColor = Color.FromArgb(78, 2, 47, 83); profile.TextAlign = ContentAlignment.MiddleRight; top.Controls.Add(profile);
         var side = new Panel { Dock = DockStyle.Left, Width = P(197), AutoScroll = true, BackColor = navy };
         for (int i = 0; i < 11; i++)
         {
@@ -70,6 +70,7 @@ partial class MainWindow : Form
         };
         timer.Tick += async (s, e) =>
         {
+            if (Program.Network != null) Text = "NEOS · Nur Testdaten · " + Program.Network.Status;
             if (Program.Local || !CanPoll()) return;
             timer.Stop(); long before = revision;
             try
@@ -128,7 +129,7 @@ partial class MainWindow : Form
                 search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Apply(); } }; bar.Controls.Add(search); Tool("Filtern", Apply, true); Tool("×", () => { filter = ""; Render(); });
             }
             if (page is 0 or 1 or 2 or 3 or 5 or 9) Tool("Felder …", FilterDialog); Tool("Neu laden", () => { Reload(); Render(); });
-            if (role is "Arzt" or "Admin" && (Program.Local || page == 9)) Tool("Ausgabe ▾", ExportMenu);
+            if (Program.Network == null && role is "Arzt" or "Admin" && (Program.Local || page == 9)) Tool("Ausgabe ▾", ExportMenu);
             Status("Tabellen direkt bearbeiten   ·   Rechtsklick für Aktionen");
             switch (page)
             {

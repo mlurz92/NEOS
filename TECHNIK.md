@@ -1,5 +1,7 @@
 # NEOS · Technische Dokumentation
 
+Für den alternativen serverlosen Testmodus gilt [PEERS.md](PEERS.md). Die nachfolgende Netzwerkbeschreibung betrifft den bisherigen Client-Server-Modus.
+
 ## Build
 
 C# / Windows Forms, .NET SDK 10.0.405 beim lokalen Build. Im Projektordner mit NuGet-Zugang für den Build ausführen.

@@ -22,7 +22,7 @@ record Change(string Table, Row Before, Row After);
 record Request(long Revision, List<Change> Changes = null, string Action = "read", string Epoch = "", string Project = "", string[] Subjects = null, string Context = "");
 record Delta(string Table, string Id, Row Value);
 record Reply(long Revision = -1, State Data = null, string Role = "", string Error = "", string[] Ids = null, List<Delta> Updates = null, string Epoch = "");
-class Store : IDisposable
+partial class Store : IDisposable
 {
     readonly SqliteConnection db;
     readonly Dictionary<string, string[]> fields = new();
@@ -42,7 +42,8 @@ class Store : IDisposable
             Cmd(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"))).ExecuteNonQuery();
             foreach (var t in Read("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").Select(x => x["name"]))
                 fields[t] = Read($"PRAGMA table_info([{t}])").Select(x => x["name"]).Skip(1).ToArray();
-            if (Read("SELECT * FROM Stamm").Count == 0 && Read("SELECT 1 FROM Protokoll WHERE Tabelle='Stamm' LIMIT 1").Count == 0) Run(new(Revision(), Defaults(), "write"), "System", "Admin");
+            if (fields.Remove("PeerLog")) { peer = true; }
+            if (!peer && Read("SELECT * FROM Stamm").Count == 0 && Read("SELECT 1 FROM Protokoll WHERE Tabelle='Stamm' LIMIT 1").Count == 0) Run(new(Revision(), Defaults(), "write"), "System", "Admin");
         }
         catch { db.Dispose(); throw; }
     }
@@ -57,8 +58,8 @@ class Store : IDisposable
         while (rd.Read()) { Row r = new(); for (int i = 0; i < rd.FieldCount; i++) r[rd.GetName(i)] = rd.GetValue(i).ToString(); rows.Add(r); }
         return rows;
     }
-    long Revision() => Convert.ToInt64(Cmd("SELECT ifnull(max(id),0) FROM Protokoll").ExecuteScalar());
-    public Reply Run(Request q, string user, string role)
+    long Revision() => peer ? Tip().Index : Convert.ToInt64(Cmd("SELECT ifnull(max(id),0) FROM Protokoll").ExecuteScalar());
+    public Reply Run(Request q, string user, string role, Entry entry = null)
     {
         lock (db)
         {
@@ -88,7 +89,9 @@ class Store : IDisposable
             }
             using var tx = db.BeginTransaction(); current = tx;
             var rev = Revision(); List<string> ids = new(); List<Delta> updates = new();
+            if (peer && q.Action == "write" && (entry == null || entry.Parent != Tip().Hash || entry.Index != rev + 1 || !entry.Valid(q, user, role))) throw new InvalidOperationException("Abweichende Peer-Historie.");
             if (q.Action == "write")
+
             {
                 if (role == "Lesen") throw new InvalidOperationException("Nur Leserecht.");
                 if (q.Revision != rev) throw new InvalidOperationException("Zwischenzeitliche Änderung. Bitte neu laden und Eingabe prüfen.");
@@ -146,6 +149,7 @@ class Store : IDisposable
                 }
                 Audit(user, "Export", q.Project, "", JsonSerializer.Serialize(new { Anfrage = q.Context, AnzahlKennungen = ids.Count, Stand = rev }));
             }
+            if (peer && q.Action == "write") Cmd("INSERT INTO PeerLog(id,Hash,Payload) VALUES(@p0,@p1,@p2)", entry.Index.ToString(), entry.Hash, JsonSerializer.Serialize(entry)).ExecuteNonQuery();
             long next = Revision(); State data = null;
             if (q.Action == "read" && next != q.Revision)
             {
@@ -156,7 +160,7 @@ class Store : IDisposable
         }
     }
     void Audit(string u, string t, string id, string a, string b) => Cmd("INSERT INTO Protokoll(UTC,Benutzer,Tabelle,Schlüssel,Vorher,Nachher) VALUES(@p0,@p1,@p2,@p3,@p4,@p5)", DateTime.UtcNow.ToString("O"), u, t, id, a, b).ExecuteNonQuery();
-    public void Dispose() => db.Dispose();
+    public void Dispose() { lock(db) db.Dispose(); }
     static List<Change> Defaults()
     {
         List<Change> list = new();

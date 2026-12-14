@@ -132,3 +132,33 @@ Expect("Zwei Aliase dürfen nicht dieselbe Materialzeile zählen", !Fits(rows[0]
 Expect("Zuordnung von Aliasen unabhängig von Reihenfolge", Fits(rows[0], both, "Device.Anzahl>=1;Device2.Produkt=A"));
 Expect("Uhrzeit im Freitext", Fits(Row.Of("Zeit", "08:30"), both, "08:30"));
 if (defects.Count != 0) throw new Exception(string.Join(", ", defects));
+
+var identities = Enumerable.Range(0, 3).Select(i =>
+{
+    using var rsa = System.Security.Cryptography.RSA.Create(2048);
+    var req = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=neos-peer", rsa, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+    return req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddDays(1));
+}).ToArray();
+var nodes = identities.Select((x, i) => new Node("127.0.0.1", 38251 + i, Mesh.Pin(x), "User" + i, "Admin")).ToArray();
+var stores = nodes.Select((_, i) => new Store(Path.Combine(dir, "node" + i + ".db"), Guid.NewGuid().ToString("N"))).ToArray();
+Mesh Start(int i) { var m = new Mesh(stores[i], nodes, identities[i], "User" + i, true); m.Start(false); return m; }
+using (var a = Start(0))
+using (var b = Start(1))
+{
+    var request = new Request(0, Demo(new DateTime(2026, 12, 14)), "write");
+    Reject(() => a.Call(request)); Check(stores[0].Tip().Index == 0);
+    using var c = Start(2);
+    a.Call(request);
+    Check(stores.All(x => x.Tip() == stores[0].Tip()) && c.Call(new(-1)).Data["Termin"].Count == 12);
+    Reject(() => b.Call(request));
+    b.Call(new(1, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Peer B")) }, "write"));
+    Check(a.Call(new(-1)).Data["Aufgabe"].Count == 1 && stores.All(x => x.Tip() == stores[0].Tip()));
+    var lost = new Entry(3, stores[0].Tip().Hash, "User0", "Admin", new(2, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Nachholen")) }, "write"));
+    stores[0].Apply(lost);
+    b.Sync(); c.Sync(); b.Sync();
+    Check(stores.All(x => x.Tip() == stores[0].Tip()) && b.Call(new(-1)).Data["Aufgabe"].Count == 2);
+    Reject(() => stores[1].Apply(lost));
+}
+foreach (var x in stores) x.Dispose();
+foreach (var x in identities) x.Dispose();
+Console.WriteLine("OK: 3 TLS-Peers, Ausfall, Schreibwechsel, Revision, Nachholen und Duplikatschutz");

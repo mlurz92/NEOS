@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
 <ItemGroup>
-<Compile Include="../Query.cs;../Schedule.cs;../Policy.cs;../Store.cs;../Research.cs;../Excel.cs"/>
+<Compile Include="../Ledger.cs;../Mesh.cs;../Query.cs;../Schedule.cs;../Policy.cs;../Store.cs;../Research.cs;../Excel.cs"/>
 <Content Include="../schema.sql" CopyToOutputDirectory="Always"/>
 <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16"/>
 <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11"/>

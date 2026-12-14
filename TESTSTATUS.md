@@ -1,4 +1,8 @@
-# NEOS 1.1 Preview 3 · Prüfstand vom 14.12.2026
+# NEOS 1.1 Preview 4 · Prüfstand vom 14.12.2026
+
+## Peer-Modus
+
+Tests/Program.cs verwendet drei verschlüsselte Datenbanken mit getrennten Schlüsseln und drei TLS-Endpunkten auf demselben Rechner. Geprüft werden ein fehlender Teilnehmer, Schreiben von zwei Geräten nacheinander, veraltete Revision, Nachholen eines nur lokal gespeicherten Eintrags und Ablehnen eines Duplikats. Keine Prüfung im Kliniknetz. Einschränkungen siehe PEERS.md.
 
 **Nur fiktive Daten. Die Freigabe zur Patientenversorgung steht aus.** Der technische Prüflauf ist kein Nachweis der Eignung für das Kliniknetz. Es existiert keine allgemeine Fehlerfreiheitsgarantie.
 

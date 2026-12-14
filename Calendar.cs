@@ -85,7 +85,7 @@ partial class MainWindow
             Tool(duty ? "Vormonat kopieren" : "Vorwoche kopieren", () => Copy(duty ? start.AddMonths(-1) : start.AddDays(-7)));
             if (!duty) Tool("Woche wählen …", () => { using var f = Dialog("Quellwoche auswählen"); var cal = new MonthCalendar(); f.ClientSize = cal.Size; f.Controls.Add(cal); cal.DateSelected += (s, e) => { f.Close(); Copy(e.Start.AddDays(-((int)e.Start.DayOfWeek + 6) % 7)); }; f.ShowDialog(this); });
         }
-        Tool(duty ? "Diensttypen" : "Vorlage", () => { Go(10); });
+        Tool(duty ? "Diensttypen" : "Vorlage", () => { Go(10); if (body.Controls.OfType<TabControl>().FirstOrDefault() is TabControl tabs) tabs.SelectedIndex = duty ? 10 : 11; });
         body.Controls.Add(Card(duty ? "Dienstplanung    /    " + day.ToString("MMMM yyyy") : "Wochenplan    /    KW " + ISOWeek.GetWeekOfYear(day) + "     ·     " + Day(start) + " – " + Day(start.AddDays(4)), g));
         Status(duty ? "Dienstkürzel direkt eintragen   ·   " + string.Join(" / ", Names("Dienst")) : "Vorlage und Farben über Einstellungen → Stammgruppe Vorlage");
     }

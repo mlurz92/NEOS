@@ -93,7 +93,7 @@ partial class MainWindow
         var lower = new Panel { Dock = DockStyle.Fill }; split.Controls.Add(Card("Patienten", g, () => New(g))); split.Controls.Add(lower); body.Controls.Add(split);
         void History()
         {
-            Clear(lower); var p = Current(g); if (p == null || p.Id == "") return;
+            grids.RemoveAll(x => x.IsDisposed); Clear(lower); var p = Current(g); if (p == null || p.Id == "") return;
             var h = Grid("Datum Zeit Fallnummer Station Diagnose Untersuchung Bereich Status Aufklärung Alter", visits.Where(v => v.V("patientId") == p.Id));
             Menu(h, "Material und Team", Details);
             if (role != "Lesen") Menu(h, "Weiterer Termin im selben Fall", v => { var r = Blank(Names("Bereich").FirstOrDefault() ?? ""); r["fallId"] = v.V("fallId"); if (Write(new Change("Termin", null, r))) Go(1); });

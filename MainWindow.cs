@@ -62,7 +62,7 @@ partial class MainWindow : Form
         Reload(); Go(0);
         timer.Tick += (s, e) =>
         {
-            if (OwnedForms.Length > 0 || grids.Any(g => g.IsCurrentCellInEditMode) || !ContainsFocus) return;
+            if (OwnedForms.Length > 0 || grids.Any(g => !g.IsDisposed && g.IsCurrentCellDirty) || search?.Focused == true || !ContainsFocus) return;
             try { if (Reload(false)) Render(); } catch (Exception ex) { foot.Text = "Verbindung prüfen · " + ex.Message; }
         }; timer.Start();
         FormClosed += (s, e) => timer.Dispose();
@@ -76,7 +76,7 @@ partial class MainWindow : Form
     bool Save(List<Change> changes, out string[] ids)
     {
         ids = null;
-        try { var r = Program.Call(new(revision, changes, "write")); ids = r.Ids; Reload(); Status("Gespeichert   ·   " + DateTime.Now.ToString("T")); return true; }
+        try { var r = Program.Call(new(revision, changes, "write")); ids = r.Ids; Reload(); if (revision != r.Revision) { revision = r.Revision; Status("Weitere Änderung eingetroffen. Bitte neu laden."); return true; } Status("Gespeichert   ·   " + DateTime.Now.ToString("T")); return true; }
         catch (Exception e) { Status("Speicherstand unklar · Neu laden"); Program.Error(new Exception("Speicherung nicht bestätigt. Bitte neu laden.\n" + e.Message)); return false; }
     }
     bool Write(params Change[] changes) => Save(changes.ToList(), out _);
@@ -92,7 +92,7 @@ partial class MainWindow : Form
         {
             grids.Clear(); active = null; Clear(body); Clear(bar);
             for (int i = 0; i < 11; i++) nav[i].BackColor = i == page ? blue : navy;
-            if (page is not (4 or 8 or 10))
+            if (page is not (8 or 10 or 9 or 3))
             {
                 Tool("‹", () => Shift(-1)); var picker = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "ddd, dd.MM.yyyy", Value = day, Width = P(154), Margin = new(3, P(6), 3, 0) };
                 picker.CloseUp += (s, e) => { day = picker.Value.Date; Render(); }; picker.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { day = picker.Value.Date; Render(); } }; bar.Controls.Add(picker);
@@ -104,7 +104,7 @@ partial class MainWindow : Form
                 search = new TextBox { Text = filter, PlaceholderText = page == 9 ? "Alter>=60; Device.Produkt:Demo" : "Suche oder Feld=Wert", Width = P(page == 9 ? 310 : 194), Margin = new(6, P(6), 3, 0) };
                 search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Apply(); } }; bar.Controls.Add(search); Tool("Filtern", Apply, true); Tool("×", () => { filter = ""; Render(); });
             }
-            Tool("Neu laden", () => { Reload(); Render(); });
+            if (page is 0 or 1 or 2 or 3 or 5 or 9) Tool("Felder …", FilterDialog); Tool("Neu laden", () => { Reload(); Render(); });
             if (role is "Arzt" or "Admin") Tool("Ausgabe ▾", ExportMenu);
             Status("Tabellen direkt bearbeiten   ·   Rechtsklick für Aktionen");
             switch (page)

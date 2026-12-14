@@ -71,6 +71,31 @@ partial class MainWindow
                 if (key is "Minuten" or "IstMin" or "Anzahl" && v != "" && (!int.TryParse(v, out var n) || n < 1)) throw new Exception("Positive ganze Zahl erforderlich.");
                 bool empty = r.Id == ""; if (!edit(r, key, v)) { cell.Value = old; return; }
                 r[key] = v; cell.Value = v;
+                if (r.ContainsKey("fallId") && r.Id != "" && r.ContainsKey("patientId"))
+                {
+                    foreach (DataGridViewRow linked in g.Rows)
+                    {
+                        if (linked.Tag is not Row current || current.Id == "") continue;
+                        var source = visits.FirstOrDefault(x => x.Id == current.Id);
+                        if (source == null) continue;
+                        foreach (var pair in source)
+                        {
+                            current[pair.Key] = pair.Value;
+                            if (g.Columns.Contains(pair.Key) && linked.Cells[pair.Key].Value?.ToString() != pair.Value)
+                            {
+                                var target = linked.Cells[pair.Key];
+                                if (target is DataGridViewComboBoxCell cb && !cb.Items.Contains(pair.Value)) cb.Items.Add(pair.Value);
+                                target.Value = pair.Value;
+                            }
+                        }
+                    }
+                }
+                if (key is "Status" or "Station") cell.Style.BackColor = Tint(Master(key).FirstOrDefault(x => x.V("Name") == v)?.V("Farbe") ?? "", Color.White);
+                if (page == 7 && r.ContainsKey("Zeile"))
+                {
+                    line.Cells["Σ"].Value = r.Count(x => Date(x.Key) != null && x.Value is not ("" or "Frei" or "Krank" or "Urlaub")).ToString();
+                    cell.Style.BackColor = Tint(Master("Dienst").FirstOrDefault(x => x.V("Name") == v)?.V("Farbe") ?? "", Color.White);
+                }
                 if (empty && fresh != null && r.Id != "") Append(fresh());
             }
             catch (Exception ex) { cell.Value = old; Program.Error(ex); }
@@ -91,14 +116,14 @@ partial class MainWindow
     }
     bool Upsert(string table, Row r, string key, string v)
     {
-        Row next = new(r) { [key] = v };
+        Row next = new(r.Id == "" ? r : state.Find(table, r.Id)) { [key] = v };
         if (!Save(new() { new(table, r.Id == "" ? null : r, next) }, out var ids)) return false;
         r["id"] = ids[0]; return true;
     }
     DataGridView Standard(string table, string fields, IEnumerable<Row> rows, Func<Row> fresh, string locked = "")
     {
         var g = Grid(fields, rows, (r, k, v) => Upsert(table, r, k, v), fresh, locked);
-        if (role != "Lesen") Menu(g, "Eintrag löschen", r => { if (Confirm("Eintrag endgültig löschen?") && Write(new Change(table, r, null))) Render(); }); return g;
+        if (role != "Lesen") Menu(g, "Eintrag löschen", r => { if (Confirm("Eintrag endgültig löschen?") && Write(new Change(table, r, null))) { if (g.FindForm() == this) Render(); else g.Rows.Remove(g.CurrentRow); } }); return g;
     }
     void New(DataGridView g)
     {

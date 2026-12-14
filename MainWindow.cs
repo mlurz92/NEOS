@@ -62,7 +62,7 @@ partial class MainWindow : Form
         side.Resize += (s, e) => { int size = Math.Min(P(160), Math.Max(0, side.Height - P(479))); picture.Visible = size > P(60); picture.Bounds = new((side.Width - size) / 2, P(470), size, size); };
         surface.Padding = new(P(12), P(9), P(12), 0); bar.Padding = new(P(5)); foot.Height = P(29); body.Padding = new(0, P(10), 0, 0);
         surface.Controls.AddRange(new Control[] { body, bar, foot }); Controls.AddRange(new Control[] { surface, side, top });
-        Reload(); Go(0);
+        AttachMarker(side); Reload(); Go(0);
         KeyPreview = true; KeyDown += (s, e) =>
         {
             if (e.KeyCode == Keys.F5) { e.SuppressKeyPress = true; if (active?.EndEdit() != false) { Reload(); Render(); } }
@@ -105,17 +105,16 @@ partial class MainWindow : Form
     }
     bool Write(params Change[] changes) => Save(changes.ToList(), out _);
     static bool Confirm(string msg) => MessageBox.Show(msg, "NEOS", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-    void Go(int index) { page = index; week = false; filter = ""; Render(); }
+    void Go(int index) { if (active is { IsDisposed: false } && !active.EndEdit()) return; page = index; week = false; filter = ""; Render(); }
     void Shift(int direction) { day = page is 2 or 7 ? day.AddMonths(direction) : day.AddDays(direction * (week || page == 6 ? 7 : 1)); Render(); }
     IEnumerable<Row> Master(string group) => state["Stamm"].Where(r => r.V("Gruppe") == group && r.V("Inaktiv") != "Ja").OrderBy(r => int.TryParse(r.V("Position"), out int i) ? i : 999);
     string[] Names(string group) => Master(group).Select(r => r.V("Name")).ToArray();
     static void Clear(Control c) { while (c.Controls.Count > 0) c.Controls[0].Dispose(); }
-    void Render()
+    void BuildPage()
     {
-        surface.SuspendLayout(); try
+        try
         {
             parsed = new(filter); grids.Clear(); active = null; Clear(body); Clear(bar);
-            for (int i = 0; i < 11; i++) nav[i].BackColor = i == page ? blue : navy;
             if (page is not (8 or 10 or 9 or 3))
             {
                 Tool("‹", () => Shift(-1)); var picker = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "ddd, dd.MM.yyyy", Value = day, Width = P(154), Margin = new(3, P(6), 3, 0) };
@@ -143,7 +142,7 @@ partial class MainWindow : Form
                 case 10: Settings(); break;
             }
         }
-        finally { if (parsed.Error != "") Status("Filter ungültig · " + parsed.Error); surface.ResumeLayout(true); }
+        finally { if (parsed.Error != "") Status("Filter ungültig · " + parsed.Error); }
     }
     void Apply() { filter = search.Text.Trim(); Render(); }
     Control Card(string title, Control content, Action add = null)
@@ -164,7 +163,7 @@ partial class MainWindow : Form
             Require(Write(Demo(day).ToArray()), "Testdaten");
             for (int i = 0; i < 11; i++)
             {
-                Go(i); Refresh();
+                Go(i); Refresh(); Require(surface.Visible && marked == i, "Modulwechsel " + i);
                 Require(grids.Count > 0, "Leere Ansicht " + i);
                 if (i == 0) Require(grids.Count == 4 && grids[0].RowCount == 5, "Übersicht");
                 if (i == 1) Require(grids[0].RowCount == 13, "Tagesplanung");

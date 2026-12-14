@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/releases/v1.1.0-preview.2.md'
+      - '.github/releases/v1.1.0-preview.3.md'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 permissions:
@@ -34,12 +34,12 @@ jobs:
           dotnet publish NEOS.csproj --no-restore -c Release -o out
           if ($LASTEXITCODE) { exit 1 }
           if (Test-Path out/Data) { throw 'Unexpected data directory' }
-          Compress-Archive -Path out/* -DestinationPath NEOS_Portable_1.1.0-preview.2_win-x64.zip
-          git archive --format zip -o NEOS_Source_1.1.0-preview.2.zip HEAD
+          Compress-Archive -Path out/* -DestinationPath NEOS_Portable_1.1.0-preview.3_win-x64.zip
+          git archive --format zip -o NEOS_Source_1.1.0-preview.3.zip HEAD
       - name: Verify the exact extracted ZIP
         timeout-minutes: 3
         run: |
-          Expand-Archive NEOS_Portable_1.1.0-preview.2_win-x64.zip -DestinationPath check
+          Expand-Archive NEOS_Portable_1.1.0-preview.3_win-x64.zip -DestinationPath check
           $p = Start-Process ./check/NEOS.exe -ArgumentList '--smoke' -PassThru -Wait
           if ($p.ExitCode -ne 0 -or !(Test-Path ./check/smoke.ok)) {
             Get-Content check/smoke-failure.txt,check/NEOS.log -ErrorAction SilentlyContinue
@@ -52,17 +52,42 @@ jobs:
             exit 1
           }
           Get-Content check/restart.ok | Tee-Object -Append -FilePath Tests-Windows.txt
-          Get-ChildItem NEOS_*.zip,Tests-Windows.txt,TESTSTATUS.md | Get-FileHash -Algorithm SHA256 | ForEach-Object { $_.Hash.ToLowerInvariant() + '  ' + (Split-Path -Leaf $_.Path) } | Set-Content -Encoding ascii SHA256SUMS.txt
+      - name: Build and verify user setup
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          & $compiler Setup.iss
+          if ($LASTEXITCODE) { exit 1 }
+          $installer = (Get-Item NEOS_Setup_*.exe).FullName
+          $p = Start-Process $installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+          if ($p.ExitCode) { throw 'Installation failed' }
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\NEOS-Preview'
+          $link = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'NEOS Preview.lnk'
+          if (!(Test-Path $link)) { throw 'Desktop shortcut missing' }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          if ($shortcut.TargetPath -ne "$dir\NEOS.exe" -or $shortcut.WorkingDirectory -ne $dir) { throw 'Wrong shortcut' }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($shortcut.TargetPath)
+          if (!$icon) { throw 'No EXE icon' }
+          $icon.Dispose()
+          $p = Start-Process $shortcut.TargetPath -WorkingDirectory $dir -ArgumentList '--smoke' -PassThru -Wait
+          if ($p.ExitCode -or !(Test-Path "$dir\smoke.ok")) { throw 'Installed app failed' }
+          'Installation, Desktop-Verknüpfung, EXE-Symbol und installierte Anwendung geprüft' | Tee-Object -Append -FilePath Tests-Windows.txt
+          Get-ChildItem NEOS_Setup_*.exe,NEOS_*.zip,Tests-Windows.txt,TESTSTATUS.md | Get-FileHash -Algorithm SHA256 | ForEach-Object { $_.Hash.ToLowerInvariant() + '  ' + (Split-Path -Leaf $_.Path) } | Set-Content -Encoding ascii SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
           path: |
+            NEOS_Setup_*.exe
             NEOS_*.zip
             SHA256SUMS.txt
             Tests-Windows.txt
             TESTSTATUS.md
-            .github/releases/v1.1.0-preview.2.md
+            .github/releases/v1.1.0-preview.3.md
           include-hidden-files: true
       - uses: actions/upload-artifact@v4
         with:
@@ -84,8 +109,8 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS.txt
-          tag=v1.1.0-preview.2
-          gh release create "$tag" NEOS_*.zip SHA256SUMS.txt Tests-Windows.txt TESTSTATUS.md --target "$GITHUB_SHA" --prerelease --title "NEOS 1.1 Preview 2 · Windows x64 · Nur Testdaten" --notes-file .github/releases/v1.1.0-preview.2.md
+          tag=v1.1.0-preview.3
+          gh release create "$tag" NEOS_Setup_*.exe NEOS_*.zip SHA256SUMS.txt Tests-Windows.txt TESTSTATUS.md --target "$GITHUB_SHA" --prerelease --title "NEOS 1.1 Preview 3 · Windows x64 · Nur Testdaten" --notes-file .github/releases/v1.1.0-preview.3.md
           gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,assets:[.assets[].name]}'
           gh release download "$tag" --dir verify
           cd verify

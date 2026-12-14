@@ -1,12 +1,24 @@
-# NEOS 1.1 Preview 2 · Portable Testversion
+# NEOS 1.1 Preview 3 · Portable Testversion
 
 Native Windows-x64-Anwendung für die neuroradiologische Organisation. Dieser Entwicklungsstand ist ausschließlich für fiktive Testdaten bestimmt. Keine Freigabe zur Patientenversorgung. Kein realer Klinikdatenbestand, keine externen Dienste.
 
-[Windows-Pre-Release und Prüfsummen](https://github.com/mlurz92/NEOS/releases/tag/v1.1.0-preview.2) · [Prüfstand](TESTSTATUS.md) · [IT-Betrieb](TECHNIK.md)
+## Einrichtung und Bedienung
+
+Nur fiktive Testdaten verwenden. Keine klinische Freigabe. Die Dateien sind unsigniert.
+
+- Setup installiert pro Benutzer mit Desktop- und Startmenüverknüpfung. Alternativ die portable ZIP in einen neuen Ordner entpacken.
+- Der Modulwechsel bündelt das Neuzeichnen. Eine gleitende Markierung folgt der Auswahl in der Seitenleiste. Bei deaktivierter Menüanimation, hohem Kontrast oder Remotedesktop erfolgt der Wechsel direkt.
+- Das NRAD-Emblem dient als Programm- und Setup-Symbol.
+- Der Windows-Prüflauf kontrolliert Installation, Verknüpfung und Programmstart. Messungen auf Klinikarbeitsplätzen und fachliche Abnahme stehen aus.
+
+Vor Installation SHA256SUMS.txt prüfen. Setup übernimmt keine portable Datenbank. Die Deinstallation belässt selbst erzeugte Daten im Benutzerprofil.
+
+
+[Windows-Pre-Release und Prüfsummen](https://github.com/mlurz92/NEOS/releases/tag/v1.1.0-preview.3) · [Prüfstand](TESTSTATUS.md) · [IT-Betrieb](TECHNIK.md)
 
 ## Schnellstart
 
-1. NEOS_Portable_1.1.0-preview.2_win-x64.zip vollständig in einen beschreibbaren lokalen Ordner entpacken. Keine gemeinsame Netzwerkfreigabe verwenden.
+1. NEOS_Portable_1.1.0-preview.3_win-x64.zip vollständig in einen beschreibbaren lokalen Ordner entpacken. Keine gemeinsame Netzwerkfreigabe verwenden.
 2. NEOS.exe doppelt anklicken. Die mitgelieferte .NET-Laufzeit bleibt im Programmordner. SQLCipher ist enthalten. Das lokale Windows-Profil schützt den Schlüssel. Vor einem Profilwechsel die Hinweise zur Wiederherstellung lesen. Ältere Klartextdatenbanken werden abgelehnt.
 3. In der Übersicht „Fiktive Testdaten laden“ wählen. Es entstehen zwölf Termine am gewählten Datum. Die Testdaten sind optional. In einem leeren Bestand kann man direkt mit der Eingabe beginnen.
 4. Eine Zelle ändern und mit Tab verlassen. Die Fußzeile bestätigt eine Speicherung. Bei Fehlermeldung den Datenstand über „Neu laden“ prüfen. Eine Änderung nach der anderen abschließen.

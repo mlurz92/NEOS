@@ -1,8 +1,20 @@
-# NEOS 1.1 Preview 2 · Prüfstand vom 14.12.2026
+# NEOS 1.1 Preview 3 · Prüfstand vom 14.12.2026
 
 **Nur fiktive Daten. Die Freigabe zur Patientenversorgung steht aus.** Der technische Prüflauf ist kein Nachweis der Eignung für das Kliniknetz. Es existiert keine allgemeine Fehlerfreiheitsgarantie.
 
-## Änderungen gegenüber Preview 1
+## Einrichtung und Bedienung
+
+Nur fiktive Testdaten verwenden. Keine klinische Freigabe. Die Dateien sind unsigniert.
+
+- Setup installiert pro Benutzer mit Desktop- und Startmenüverknüpfung. Alternativ die portable ZIP in einen neuen Ordner entpacken.
+- Der Modulwechsel bündelt das Neuzeichnen. Eine gleitende Markierung folgt der Auswahl in der Seitenleiste. Bei deaktivierter Menüanimation, hohem Kontrast oder Remotedesktop erfolgt der Wechsel direkt.
+- Das NRAD-Emblem dient als Programm- und Setup-Symbol.
+- Der Windows-Prüflauf kontrolliert Installation, Verknüpfung und Programmstart. Messungen auf Klinikarbeitsplätzen und fachliche Abnahme stehen aus.
+
+Vor Installation SHA256SUMS.txt prüfen. Setup übernimmt keine portable Datenbank. Die Deinstallation belässt selbst erzeugte Daten im Benutzerprofil.
+
+
+## Bisherige Änderungen in Preview 2
 
 Sieben zusätzliche Fälle schlugen beim ersten Gegencheck fehl. Zwei betrafen Zeit und Status eines abgeschlossenen Termins. Fünf betrafen Ausschlüsse, verschiedene Materialzeilen, Zeitbereiche und leere Teiltexte. Die neue Version prüft diese Fälle und zusätzlich die Zuordnung mehrerer Zeilen, die Reihenfolge der Zuordnung, reine Uhrzeiten und die Kombination aus UND und ODER. Die Windows-Prüfung ändert eine Station, kontrolliert die verknüpfte Aufklärung einschließlich ihrer eigenen Uhrzeit und filtert nach Fallnummer und Station.
 
@@ -13,7 +25,7 @@ Die Zeitmessungen vergleichen eine vollständige Leseantwort mit einem Speicherv
 - Das Projekt Tests prüft Datenbeziehungen, Pflichtfelder, Datum und Zeit, Alter, Filter, serverseitige Rollen, geschützte Verknüpfungen, Fremdschlüssel, Rückabwicklung, JSON, CSV-Formelschutz, falschen Schlüssel, Sicherung und Wiederöffnung. Es prüft getrennte und stabile Projektpseudonyme sowie Überschneidungen über Mitternacht einschließlich Team und Absagen.
 - Acht parallele Schreibversuche mit derselben Revision innerhalb eines Prozesses ergeben einen erfolgreichen Commit und sieben Konflikte. Das bildet keine acht Windows-Arbeitsplätze ab.
 - Die Windows-Prüfung öffnet elf Module in einer leeren lokalen Kopie, prüft die initialen Stammdaten, die Historie und Ergebniszahlen und schreibt in Wochenplan, Dienstplan und eine neue Patientenzeile. Ein separater Prozess liest den Bestand wieder ein und sichert ihn. Nur die unveränderte ZIP vor diesen Eingaben wird veröffentlicht.
-- Der Release-Workflow erzeugt Tests-Windows.txt mit dem tatsächlichen Ergebnis. SHA256SUMS.txt deckt beide ZIP-Dateien und die zwei Prüftexte ab. Vergleich nach Download. Keine Authenticode-Signatur.
+- Der Release-Workflow erzeugt Tests-Windows.txt mit dem tatsächlichen Ergebnis. SHA256SUMS.txt deckt das Setup, beide ZIP-Dateien und die zwei Prüftexte ab. Vergleich nach Download. Keine Authenticode-Signatur.
 - Orientierungswert unter Linux mit synthetischen Datensätzen. Bei 1.012 Terminen und 20 Wiederholungen umfasste ein vollständiger serialisierter Abruf rund 802 kB gegenüber rund 0,5 kB für eine gespeicherte Terminänderung. Datenbank- und Serialisierungszeiten schließen Darstellung, Netzwerk und Domänenanmeldung aus. Das Testprogramm misst jeden Lauf neu.
 
 ## Abgleich nach Kapiteln

@@ -102,6 +102,16 @@ partial class MainWindow : Form
             Schedule.Apply(state, visits, r.Updates); revision = r.Revision;
             Status("Gespeichert   ·   " + DateTime.Now.ToString("T")); return true;
         }
+        catch (Unsent failure)
+        {
+            if (Confirm(failure.Message + "\nNicht gespeichert. Eingabe als lokalen Entwurf sichern? Er ist nur unter Einstellungen sichtbar und wird nicht automatisch übernommen."))
+            {
+                try { Program.Network.Stage(new(revision, changes, "write")); Status("Entwurf lokal gesichert · Nicht im gemeinsamen Bestand"); }
+                catch (Exception err) { Program.Error(err); }
+            }
+            else Status("Eingabe nicht gespeichert");
+            return false;
+        }
         catch (Exception e) { Status("Speicherstand unklar · Neu laden"); Program.Error(new Exception("Speicherung nicht bestätigt. Bitte neu laden.\n" + e.Message)); return false; }
     }
     bool Write(params Change[] changes) => Save(changes.ToList(), out _);

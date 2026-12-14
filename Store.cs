@@ -42,7 +42,7 @@ partial class Store : IDisposable
             Cmd(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"))).ExecuteNonQuery();
             foreach (var t in Read("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").Select(x => x["name"]))
                 fields[t] = Read($"PRAGMA table_info([{t}])").Select(x => x["name"]).Skip(1).ToArray();
-            if (fields.Remove("PeerLog")) { peer = true; }
+            fields.Remove("PeerDraft"); if (fields.Remove("PeerLog")) { peer = true; }
             if (!peer && Read("SELECT * FROM Stamm").Count == 0 && Read("SELECT 1 FROM Protokoll WHERE Tabelle='Stamm' LIMIT 1").Count == 0) Run(new(Revision(), Defaults(), "write"), "System", "Admin");
         }
         catch { db.Dispose(); throw; }
@@ -160,7 +160,7 @@ partial class Store : IDisposable
         }
     }
     void Audit(string u, string t, string id, string a, string b) => Cmd("INSERT INTO Protokoll(UTC,Benutzer,Tabelle,Schlüssel,Vorher,Nachher) VALUES(@p0,@p1,@p2,@p3,@p4,@p5)", DateTime.UtcNow.ToString("O"), u, t, id, a, b).ExecuteNonQuery();
-    public void Dispose() { lock(db) db.Dispose(); }
+    public void Dispose() { lock (db) db.Dispose(); }
     static List<Change> Defaults()
     {
         List<Change> list = new();

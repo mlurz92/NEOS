@@ -1,4 +1,8 @@
-# NEOS 1.1 Preview 4 · Prüfstand vom 14.12.2026
+# NEOS 1.1 Preview 5 · Prüfstand vom 14.12.2026
+
+## Änderungen in Preview 5
+
+Herkunftssignatur, abweichende Rollenliste, veränderte Vorgängerreferenz, lokaler Entwurf, Kontaktstatus und Wiederöffnung einer verschlüsselten Peer-Kopie werden im Dreier-Test geprüft. Dieser Test umfasst keine physisch getrennten PCs. Dialoge für Entwürfe und Teilnehmer, Updates von bestehenden Gruppen sowie reale Netzabbrüche sind nicht abschließend erprobt. Keine automatische Konfliktzusammenführung, keine dynamische Gruppenänderung, kein geprüfter Ersatzgerätebetrieb.
 
 ## Peer-Modus
 

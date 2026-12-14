@@ -22,6 +22,62 @@ partial class MainWindow
             Tab(tabs, "Zugriffe", Grid("UTC Benutzer Rolle Vorgang Stand", state["Zugriff"].Where(FitsFilter))); Tool("Sicherung", () => { Program.Call(new(-1, null, "backup")); Reload(); Render(); Status("Sicherung erstellt und geprüft."); }, true);
             if (Program.Local && visits.Count == 0) Tool("Testdaten", Seed);
         }
+        if (Program.Network is Mesh network)
+        {
+            var overview = Grid("Adresse Konto Rolle Zustand Kontakt Revision Fingerabdruck", network.Overview());
+            Tab(tabs, "Peer-Synchronisation", overview);
+            void ShowPeers() { tabs.SelectedTab = (TabPage)overview.Parent; }
+            Tool("Teilnehmer", ShowPeers);
+            Tool("Jetzt abgleichen", async () =>
+            {
+                if (active?.EndEdit() == false) return;
+                Status("Abgleich läuft …");
+                try
+                {
+                    await Task.Run(network.Sync);
+                    if (IsDisposed || tabs.IsDisposed || page != 10) return;
+                    if (grids.Any(g => !g.IsDisposed && g.IsCurrentCellDirty)) { Status("Eingabe abschließen und neu laden."); return; }
+                    Reload(); Render();
+                    var fresh = body.Controls.OfType<TabControl>().First();
+                    fresh.SelectedIndex = fresh.TabCount - 2; Status(network.Status);
+                }
+                catch (Exception err) { if (!IsDisposed) Program.Error(err); }
+            }, true);
+            var drafts = network.Drafts();
+            foreach (var item in drafts)
+            {
+                var q = JsonSerializer.Deserialize<Request>(item.V("Payload"));
+                item["Zeitpunkt"] = DateTime.Parse(item.V("Stamp")).ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss");
+                item["Basis"] = q.Revision.ToString();
+                item["Tabellen"] = string.Join(", ", q.Changes.Select(x => x.Table).Distinct());
+                item["Hinweis"] = "Nicht übernommen";
+            }
+            var draftTable = Grid("Zeitpunkt Tabellen Basis Hinweis", drafts);
+            Tab(tabs, "Entwürfe (" + drafts.Count + ")", draftTable);
+            Tool("Entwürfe (" + drafts.Count + ")", () => tabs.SelectedIndex = tabs.TabCount - 1);
+            void Inspect(Row row)
+            {
+                using var f = Dialog("Lokaler Entwurf · Manuell mit dem aktuellen Stand abgleichen");
+                f.ClientSize = new(P(760), P(510));
+                var q = JsonSerializer.Deserialize<Request>(row.V("Payload"));
+                var lines = new List<string> { "Nur lokal · Kein gemeinsamer Eintrag · Basis " + q.Revision + " · Ansicht " + revision, "" };
+                foreach (var op in q.Changes)
+                {
+                    lines.Add(op.Table + " / " + (op.Before?.Id ?? "Neu") + (op.After == null ? " · Löschwunsch" : ""));
+                    foreach (var pair in op.After ?? op.Before)
+                    {
+                        if (op.After != null && op.Before?.V(pair.Key) == pair.Value) continue;
+                        lines.Add(pair.Key + "   |   " + (op.Before?.V(pair.Key) ?? "–") + "   →   " + (op.After?.V(pair.Key) ?? "–"));
+                    }
+                    lines.Add("");
+                }
+                f.Controls.Add(new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Text = string.Join(Environment.NewLine, lines), ShortcutsEnabled = false });
+                f.ShowDialog(this);
+            }
+            RowMenu(draftTable, "Entwurf prüfen", Inspect);
+            draftTable.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Inspect((Row)draftTable.Rows[e.RowIndex].Tag); };
+            RowMenu(draftTable, "Entwurf entfernen", r => { if (Confirm("Lokalen Entwurf endgültig entfernen? Es erfolgt keine Übernahme.")) { network.RemoveDraft(long.Parse(r.Id)); Render(); } });
+        }
         Status("Farbe als sechsstelliger HEX-Wert ohne #     ·     Inaktiv = Ja zum Ausblenden     ·     Änderungen gelten beim nächsten Laden");
     }
     void Analysis()

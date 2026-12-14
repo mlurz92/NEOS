@@ -150,7 +150,6 @@ partial class Store
             var seen = Known().ToHashSet();
             if (seen.Contains(e.Hash)) return;
             Validate(e, seen);
-            if (e.Write.Changes.Any(x => x.Table == "Stamm")) throw new InvalidDataException("Stammdaten im Peer-Test gesperrt.");
             var prior = Read("SELECT Source,Sequence,Hash FROM PeerLog WHERE id>0").Where(r => r.V("Source") == e.Device).ToArray();
             if (e.Sequence != prior.Length + 1 || prior.Any(r => !e.Dependencies.Contains(r.V("Hash")))) throw new InvalidDataException("Ursprungsfolge ungültig.");
             if (Blocked) throw new InvalidDataException("Konflikt offen");

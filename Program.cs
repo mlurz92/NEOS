@@ -1,6 +1,6 @@
 global using static Research;
 using System.Security.Principal;
-record Config(string Mode = "local", string RecoveryFingerprint = "", Node[] Peers = null);
+record Config(string Mode = "local", string RecoveryFingerprint = "", Node[] Peers = null, string ArchiveRoot = "");
 static class Program
 {
     public static Mesh Network;
@@ -15,6 +15,11 @@ static class Program
     }
     public static void Log(Exception e) { try { File.AppendAllText("NEOS.log", $"{DateTime.UtcNow:O} {e.GetType().Name} {e.HResult} {e.TargetSite?.Name}\n"); } catch { } }
     public static void Error(Exception e) { Log(e); if (Environment.GetCommandLineArgs().Contains("--smoke")) { File.WriteAllText("smoke-failure.txt", e.ToString()); Environment.Exit(1); } MessageBox.Show(e.Message, "NEOS · Vorgang prüfen", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    public static void RecoveryTest(string folder)
+    {
+        if (Call(new(-1)).Role != "Admin") throw new InvalidOperationException("Nur Administration.");
+        db.RecoveryTest(folder, config.Peers, User);
+    }
     static FileStream LockFolder()
     {
         Directory.CreateDirectory("Data");
@@ -46,12 +51,14 @@ static class Program
             if (peer && !args.Contains("--initialize") && !File.Exists("Data/NEOS.db")) throw new InvalidOperationException("Peer-Datenbank fehlt. Keine leere Ersatzdatenbank angelegt.");
             using var identity = peer ? PeerIdentity.Open(false) : null;
             SQLitePCL.Batteries_V2.Init(); db = Vault.Open(config, args);
+            db.ArchiveRoot = config.ArchiveRoot; db.RecoveryId = config.RecoveryFingerprint;
+            bool due = !string.IsNullOrEmpty(config.ArchiveRoot) || !Directory.Exists("Data/Sicherungen") || !Directory.EnumerateFiles("Data/Sicherungen", DateTime.Today.ToString("yyyyMMdd") + "*.db").Any();
             if (peer)
             {
                 Network = new Mesh(db, config.Peers, identity, User, args.Contains("--initialize"));
                 if (!args.Contains("--initialize") && !args.Contains("--recover"))
                 {
-                    if (!Directory.GetFiles("Data", DateTime.Today.ToString("yyyyMMdd") + "*.db", SearchOption.AllDirectories).Any()) db.Run(new(-1, null, "backup"), "System", "Admin");
+                    if (due) db.Run(new(-1, null, "backup"), "System", "Admin");
                     Network.Start();
                 }
             }
@@ -63,7 +70,7 @@ static class Program
                 Call(new(-1, null, "backup")); File.WriteAllText("restart.ok", "Neustart, Schlüsselzugriff und Sicherung nach Testeingaben erfolgreich"); return;
             }
             if (args.Contains("--recover") || args.Contains("--initialize")) return;
-            if (Local && !Directory.GetFiles("Data", DateTime.Today.ToString("yyyyMMdd") + "*.db", SearchOption.AllDirectories).Any()) Call(new(-1, null, "backup"));
+            if (Local && due) Call(new(-1, null, "backup"));
             using var main = new MainWindow();
             if (args.Contains("--smoke")) { main.Shown += (s, e) => main.Smoke(); }
             Application.Run(main);

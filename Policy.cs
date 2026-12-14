@@ -1,5 +1,6 @@
 static class Policy
 {
+    public static bool PeerCatalog(string group) => group is "Station" or "Personal" or "Produkt" or "Hersteller" or "Verwendung" or "Kategorie";
     static readonly HashSet<string> Clinical = new("Diagnose Notiz Indikation Erfolg Komplikationen Ergebnis FollowUp Bemerkung".Split());
     public static bool Sensitive(string field) => Clinical.Contains(field);
     public static bool Limited(string role) => role is "Lesen" or "Planung";

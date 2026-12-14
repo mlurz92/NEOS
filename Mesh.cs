@@ -48,11 +48,11 @@ sealed class Mesh : IDisposable
         me = nodes.Single(n => n.Fingerprint == Pin(cert));
         if (!me.Account.Equals(account, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Falsches Windows-Konto.");
         others = nodes.Where(n => n != me).ToArray();
-        group = Entry.Digest("NEOS-Peer-7/" + JsonSerializer.Serialize(nodes.OrderBy(n => n.Fingerprint, StringComparer.Ordinal)));
+        group = Entry.Digest("NEOS-Peer-10/" + JsonSerializer.Serialize(nodes.OrderBy(n => n.Fingerprint, StringComparer.Ordinal).Select(n => new { n.Fingerprint, n.Account, n.Role })));
         members = nodes;
         db.Enroll(group, me.Fingerprint, initialize);
         db.VerifyChain(nodes);
-        group = Entry.Digest("NEOS-Wire-8/" + group);
+        group = Entry.Digest("NEOS-Wire-10/" + group);
         listener = new(BindAddress(me.Address), me.Port);
     }
     public Task Initial { get; private set; } = Task.CompletedTask;
@@ -197,7 +197,6 @@ sealed class Mesh : IDisposable
         if (q.Action == "export") throw new InvalidOperationException("Export im Peer-Test gesperrt.");
         if (q.Action != "write") return db.Run(q, me.Account, me.Role);
         if (Blocked) throw new Unsent("Konflikt gesichert. Schreiben gesperrt.");
-        if (q.Changes.Any(x => x.Table == "Stamm")) throw new InvalidOperationException("Stammdatenänderungen in dieser Peer-Testgruppe gesperrt.");
         var entry = db.CreateEntry(q, me, cert);
         if (JsonSerializer.SerializeToUtf8Bytes(entry).Length > 3900000) throw new InvalidOperationException("Transaktion zu groß.");
         var result = db.Apply(entry, draftId);

@@ -13,13 +13,28 @@ partial class MainWindow
         {
             var items = state["Stamm"].Where(r => r.V("Gruppe") == group && FitsFilter(r)).OrderBy(x => int.TryParse(x.V("Position"), out int i) ? i : 999);
             string fields = "Name Position Farbe Details Inaktiv";
-            var g = role == "Admin" && Program.Network == null ? Standard("Stamm", fields, items, () => Row.Of("Gruppe", group)) : Grid(fields, items);
+            var g = role == "Admin" && (Program.Network == null || Policy.PeerCatalog(group)) ? Standard("Stamm", fields, items, () => Row.Of("Gruppe", group)) : Grid(fields, items);
             Tab(tabs, group, g);
         }
         if (role == "Admin")
         {
             Tab(tabs, "Protokoll", Grid("UTC Benutzer Tabelle Schlüssel Vorher Nachher", state["Protokoll"].Where(FitsFilter)));
             Tab(tabs, "Zugriffe", Grid("UTC Benutzer Rolle Vorgang Stand", state["Zugriff"].Where(FitsFilter))); Tool("Sicherung", () => { Program.Call(new(-1, null, "backup")); Reload(); Render(); Status("Sicherung erstellt und geprüft."); }, true);
+            Tool("Rücksicherung testen", async () =>
+            {
+                using var dialog = new FolderBrowserDialog { Description = "Fertigen Sicherungsordner mit manifest.json auswählen", ShowNewFolderButton = false };
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                var folder = dialog.SelectedPath;
+                Enabled = false;
+                try
+                {
+                    Status("Prüfe isolierte Kopie …");
+                    await Task.Run(() => Program.RecoveryTest(folder));
+                    Status("Rücksicherung geprüft · Fachbestand unverändert");
+                }
+                catch (Exception ex) { Program.Log(ex); Status("Prüfung fehlgeschlagen · Sicherung und Schlüssel prüfen"); }
+                finally { if (!IsDisposed) Enabled = true; }
+            });
             if (Program.Local && visits.Count == 0) Tool("Testdaten", Seed);
         }
         if (Program.Network is Mesh network)

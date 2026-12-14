@@ -83,7 +83,7 @@ partial class Store : IDisposable
                         using (var integrity = check.ExecuteReader()) if (integrity.Read()) throw new InvalidOperationException("Verschlüsselte Seiten der Sicherung nicht intakt.");
                         check.CommandText = "PRAGMA foreign_key_check"; using var reader = check.ExecuteReader(); if (reader.Read()) throw new InvalidOperationException("Inkonsistente Sicherung.");
                     }
-                    File.Move(temp, path); Audit(user, "Sicherung", "", "", Path.GetFileName(path));
+                    File.Move(temp, path); Archive(path); Audit(user, "Sicherung", "", "", Path.GetFileName(path));
                 }
                 catch { Audit(user, "Sicherung fehlgeschlagen", "", "", ""); throw; }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -105,6 +105,9 @@ partial class Store : IDisposable
                     string id = op.Before?.Id;
                     Row previous = null;
                     if (id != null) { long key = long.Parse(id); previous = Read($"SELECT * FROM [{t}] WHERE id={key}").Single(); }
+                    if (peer && t == "Stamm" && (op.After == null || !Policy.PeerCatalog(op.After.V("Gruppe")) ||
+                        previous != null && (previous.V("Name") != op.After.V("Name") || previous.V("Gruppe") != op.After.V("Gruppe"))))
+                        throw new InvalidOperationException("Nur zugelassene Kataloge bearbeiten. Einträge deaktivieren statt umbenennen oder löschen.");
                     if (incoming && previous != null)
                     {
                         foreach (var field in cols)
@@ -202,5 +205,93 @@ partial class Store : IDisposable
         Add("Kategorie", "Flow-Diverter|Intrakranieller Stent|Extrakranieller Stent|Stent-Retriever|Aspirationskatheter|Führungskatheter|Intermediate-Katheter|Mikrokatheter|Führungsdraht|Coil|Ballon|Embolisat|Schleuse|Verschlusssystem|Sonstiges");
         Add("Vorlage", "CT/MRT|Diagnostische DSA/Aufklärungen|Supervision CT/MRT/Angio|Programm|Aufklärungen|Neurovaskuläres Board 14:30–15:00|Tumorboard 12:00–12:30|Konferenz Neurologie|Sprechstunde 13:00–15:00|Hintergrund interventionell|Dienstarzt NRAD (2718)|Fortbildung|Technik / Wartung|Sonstiges 1|Sonstiges 2", "d5ebff|d5ebff|cbdcee|ffe6d5|ffe6d5|d4efbc|fff1b7|bcd3ff|ffcc9e|e6ebf0|e6ebf0|e6ebf0|e6ebf0|e6ebf0|e6ebf0");
         return list;
+    }
+}
+
+partial class Store
+{
+    public string ArchiveRoot { get; set; }
+    public string RecoveryId { get; set; }
+    record Manifest(Guid Id, DateTime Utc, string Build, int Schema, string Group, Head Journal, string RecoveryId, string Sha256);
+    static string FileDigest(string path)
+    {
+        using var source = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(source));
+    }
+    static byte[] Authenticate(string secret, byte[] payload)
+    {
+        var material = Encoding.UTF8.GetBytes(secret);
+        var key = HMACSHA256.HashData(material, "NEOS/snapshot/v1"u8);
+        try { return HMACSHA256.HashData(key, payload); }
+        finally { CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(material); }
+    }
+    static Manifest CheckArchive(string folder, string secret)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(folder, "manifest.json"));
+        if (!CryptographicOperations.FixedTimeEquals(Authenticate(secret, bytes), File.ReadAllBytes(Path.Combine(folder, "manifest.mac"))))
+            throw new InvalidDataException("Sicherungsnachweis ungültig.");
+        var metadata = JsonSerializer.Deserialize<Manifest>(bytes);
+        if (metadata?.Schema != 2 || metadata.Sha256 != FileDigest(Path.Combine(folder, "NEOS.db")))
+            throw new InvalidDataException("Sicherung unvollständig oder verändert.");
+        return metadata;
+    }
+    public void RecoveryTest(string folder, Node[] nodes, string actor)
+    {
+        var temp = Directory.CreateTempSubdirectory("NEOS-Recovery-");
+        bool ok = false;
+        try
+        {
+            if (Path.TrimEndingDirectorySeparator(folder).EndsWith(".partial", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+            foreach (var name in new[] { "NEOS.db", "manifest.json", "manifest.mac" })
+                File.Copy(Path.Combine(folder, name), Path.Combine(temp.FullName, name));
+            var info = CheckArchive(temp.FullName, password);
+            using var restored = new Store(Path.Combine(temp.FullName, "NEOS.db"), password);
+            if (restored.peer != peer || info.Group != networkId) throw new InvalidDataException("Andere Gruppe.");
+            if (peer)
+            {
+                string source;
+                lock (db) source = Read("SELECT Payload FROM PeerLog WHERE id=0").Single().V("Payload");
+                restored.Enroll(networkId, source, false);
+                restored.VerifyChain(nodes);
+                if (restored.Tip() != info.Journal) throw new InvalidDataException("Journalstand abweichend.");
+            }
+            if (restored.Read("PRAGMA foreign_key_check").Count > 0 ||
+                restored.Read("PRAGMA cipher_integrity_check").Count > 0 ||
+                restored.Cmd("PRAGMA integrity_check").ExecuteScalar()?.ToString() != "ok")
+                throw new InvalidDataException("Wiederherstellungsprüfung fehlgeschlagen.");
+            ok = true;
+        }
+        finally
+        {
+            temp.Delete(true);
+            lock (db) Audit(actor, "Wiederherstellungsprüfung", "", "", ok ? "OK" : "Fehler");
+        }
+    }
+    void Archive(string snapshot)
+    {
+        if (string.IsNullOrEmpty(ArchiveRoot)) return;
+        var sourceDir = Path.GetDirectoryName(Path.GetFullPath(db.DataSource)) + Path.DirectorySeparatorChar;
+        if (!Path.IsPathFullyQualified(ArchiveRoot) || !Directory.Exists(ArchiveRoot) ||
+            (Path.GetFullPath(ArchiveRoot) + Path.DirectorySeparatorChar).StartsWith(sourceDir, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Separaten Sicherungsordner prüfen.");
+        var id = Guid.NewGuid();
+        var final = Path.Combine(ArchiveRoot, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + id.ToString("N"));
+        var stage = final + ".partial";
+        Directory.CreateDirectory(stage);
+        var build = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Store).Assembly)?.InformationalVersion ?? "test";
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new Manifest(id, DateTime.UtcNow, build, 2, networkId, peer ? Tip() : null, RecoveryId, FileDigest(snapshot)));
+        using (var src = File.OpenRead(snapshot))
+        using (var target = new FileStream(Path.Combine(stage, "NEOS.db"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            src.CopyTo(target);
+            target.Flush(true);
+        }
+        foreach (var (name, data) in new[] { ("manifest.json", payload), ("manifest.mac", Authenticate(password, payload)) })
+        {
+            using var output = new FileStream(Path.Combine(stage, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            output.Write(data); output.Flush(true);
+        }
+        CheckArchive(stage, password);
+        Directory.Move(stage, final);
     }
 }

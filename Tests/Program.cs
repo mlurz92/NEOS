@@ -199,6 +199,31 @@ using (var reopened = new Store(Path.Combine(dir, "node0.db"), deviceKeys[0]))
     Check(reopened.Tip().Index == 5 && restored.Drafts().Count == 1 && restored.Call(new(-1)).Data["Termin"].Count == 12);
     Check(!restored.Call(new(-1)).Data.ContainsKey("PeerDraft"));
     Check(reopened.Confirmations().Count > 0);
+    var external = Directory.CreateTempSubdirectory();
+    reopened.ArchiveRoot = external.FullName;
+    restored.Call(new(-1, null, "backup"));
+    var archiveFolder = external.GetDirectories().Single().FullName;
+    reopened.RecoveryTest(archiveFolder, nodes, "User0");
+    Check(restored.Drafts().Count == 1 && reopened.Tip().Index == 5);
+    File.AppendAllText(Path.Combine(archiveFolder, "manifest.json"), " ");
+    Reject(() => reopened.RecoveryTest(archiveFolder, nodes, "User0"));
+    external.Delete(true);
+    Console.WriteLine("OK: Isolierte Peer-Wiederherstellung mit Journalprüfung und Ablehnung geänderter Metadaten");
+    var relocated = nodes.Select(n => n with { Port = n.Port + 100 }).ToArray();
+    using (var moved = new Mesh(reopened, relocated, identities[0], "User0", false))
+    {
+        Check(moved.Call(new(-1)).Revision == 5);
+        moved.Call(new(5, new() { new("Stamm", null, Row.Of("Gruppe Name", "Station", "Teststation")) }, "write"));
+        var item = moved.Call(new(-1)).Data["Stamm"].Single(x => x.V("Name") == "Teststation");
+        Reject(() => moved.Call(new(6, new() { new("Stamm", item, null) }, "write")));
+        Reject(() => moved.Call(new(6, new() { new("Stamm", item, new Row(item) { ["Name"] = "Andere" }) }, "write")));
+        Reject(() => moved.Call(new(6, new() { new("Stamm", null, Row.Of("Gruppe Name", "Rolle", "Test")) }, "write")));
+        using var remote = new Store(Path.Combine(dir,"node1.db"),deviceKeys[1]);
+        using var next = new Mesh(remote, relocated, identities[1], "User1", false);
+        moved.Start(false); next.Start(false); next.Sync();
+        Check(remote.Tip() == reopened.Tip() && next.Call(new(-1)).Data["Stamm"].Any(r => r.V("Name") == "Teststation"));
+        Console.WriteLine("OK: Portwechsel, Katalogabgleich, Lösch-, Rollen- und Umbenennungssperre");
+    }
     var incompatible = nodes.ToArray();
     incompatible[1] = incompatible[1] with { Role = "Lesen" };
     Reject(() => new Mesh(reopened, incompatible, identities[0], "User0", false));
@@ -246,5 +271,79 @@ finally
 {
     foreach (var peer in peers) peer.Dispose();
     foreach (var store in scaleStores) store.Dispose();
-    foreach (var cert in scaleIds) cert.Dispose();
+    foreach (var cert in scaleIds.Skip(3)) cert.Dispose();
+}
+
+// Three test stores, isolated from the listeners. Seed the delivery order.
+var lab = roster.Take(3).ToArray();
+var replicas = lab.Select((_, i) => new Store(Path.Combine(dir, $"scenario{i}.db"), Guid.NewGuid().ToString("N"))).ToArray();
+try
+{
+    for (int i = 0; i < 3; i++)
+        using (var setup = new Mesh(replicas[i], lab, scaleIds[i], lab[i].Account, true)) { }
+    Entry Commit(int i, Row before, Row after)
+    {
+        var store = replicas[i];
+        var e = store.CreateEntry(new(store.Tip().Index, new() { new("Aufgabe", before, after) }, "write"), lab[i], scaleIds[i]);
+        store.Apply(e);
+        return e;
+    }
+    for (int seed = 0; seed < 1000; seed++)
+    {
+        try
+        {
+            var rng = new Random(seed);
+            foreach (var r in replicas) r.ResetScenario();
+            var order = Enumerable.Range(0, 3).OrderBy(_ => rng.Next()).ToArray();
+            int a = order[0], b = order[1], c = order[2];
+            var root = Commit(a, null, Row.Of("Aufgabe", $"Simulation {seed}"));
+            replicas[b].Receive(root, lab);
+            var original = replicas[a].TaskState();
+            bool collision = seed % 5 == 0;
+            var left = Commit(a, original, new Row(original) { ["Beschreibung"] = $"A{seed}" });
+            var right = Commit(b, original, new Row(original) { [collision ? "Beschreibung" : "Bemerkung"] = $"B{seed}" });
+            var first = rng.Next(2) == 0 ? left : right;
+            try { replicas[c].Receive(first, lab); throw new Exception("Abhängigkeit ignoriert"); }
+            catch (InvalidDataException) { Check(replicas[c].Tip().Index == 0 && !replicas[c].Blocked); }
+            replicas[c].Receive(root, lab);
+            var queue = new List<(int Peer, Entry Item)> { (a,right), (b,left), (c,left), (c,right) };
+            for (int n = rng.Next(1, 7); n > 0; n--) queue.Add(queue[rng.Next(queue.Count)]);
+            foreach (var (peer,item) in queue.OrderBy(_ => rng.Next()))
+            {
+                try { replicas[peer].Receive(item, lab); }
+                catch (InvalidDataException) when (collision && replicas[peer].Blocked) { }
+            }
+            foreach (var r in replicas)
+            {
+                r.VerifyChain(lab);
+                if (collision)
+                {
+                    Check(r.Blocked && r.Tip().Index == 2 && r.Issues().Single().V("Kennung") ==
+                        (r.TaskState().V("Beschreibung") == $"A{seed}" ? right.Hash : left.Hash));
+                }
+                else
+                {
+                    Check(!r.Blocked && r.Tip().Index == 3 && r.Tip() == replicas[a].Tip());
+                    var task = r.TaskState();
+                    Check(task.V("Beschreibung") == $"A{seed}" && task.V("Bemerkung") == $"B{seed}");
+                    Check(task.OrderBy(x => x.Key).SequenceEqual(replicas[a].TaskState().OrderBy(x => x.Key)));
+                }
+            }
+        }
+        catch (Exception ex) { throw new Exception($"Replikation Seed {seed}", ex); }
+    }
+    Console.WriteLine("OK: Seeds 0–999, drei Replikate, 800 konvergente Aufgaben, 200 getrennt gesicherte Konflikte mit Schreibsperre");
+}
+finally
+{
+    foreach (var r in replicas) r.Dispose();
+    foreach (var cert in scaleIds.Take(3)) cert.Dispose();
+}
+partial class Store
+{
+    public Row TaskState() => Read("SELECT * FROM Aufgabe").Single();
+    public void ResetScenario()
+    {
+        Cmd("DELETE FROM PeerIssue; DELETE FROM PeerLog WHERE id>0; DELETE FROM Aufgabe;").ExecuteNonQuery();
+    }
 }

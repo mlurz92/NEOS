@@ -1,8 +1,14 @@
-# NEOS 1.1 Preview 9 · Prüfstand vom 14.12.2026
+# NEOS 1.1 Preview 10 · Prüfstand vom 14.12.2026
+
+## Umfang für Preview 10
+
+Nur frische Testgruppen. Protokoll 10 ist inkompatibel mit allen älteren Gruppen. Die Seeds 0 bis 999 variieren Zustellreihenfolge, Ursprünge und Duplikate für Aufgaben auf drei Testdatenbanken. 800 Fälle verlangen Übereinstimmung von Journal und Aufgabeninhalt. In 200 Konfliktfällen wird die Sicherung der Gegenfassung mit Sperre geprüft, keine Konvergenz. Die isolierte Archivprobe benötigt den verfügbaren Schlüssel. Ergebnisse siehe Tests-Windows.txt.
+
+Offen bleiben insbesondere fachliche Konfliktentscheidung, dynamische Mitgliedschaft, signierte Offline-Richtlinien und Widerrufe, weitere Kataloge und Peer-Exporte, unabhängige Notfallwiederherstellung, Signatur der Binärdateien, Tests auf getrennten PCs, Dauerlauf und formelle Abnahmen.
 
 ## Preview 9 · Freigabe gesperrt
 
-Neue Prüfungen betreffen persistente Journalbestätigungen, abweichende Hashes und gesperrte Replikate. Keine Abnahme von Stromausfall oder Wiederherstellung. Netzwerkprotokoll 8 ist inkompatibel mit Preview 7.
+Neue Prüfungen betreffen persistente Journalbestätigungen, abweichende Hashes und gesperrte Replikate. Keine Abnahme von Stromausfall oder Wiederherstellung. Netzwerkprotokoll 10 ist inkompatibel mit Preview 7.
 Nur neue Testgruppen. Keine kompatible Migration von Preview 6. Die Tests simulieren drei und zwanzig lokale TLS-Endpunkte mit separaten Datenbanken. Einmalige Verteilung einer Aufgabe inklusive Auslesen ist kein Lasttest. Es fehlen insbesondere vollständiges Konfliktmanagement und Konvergenz, dynamische Mitgliedschaft, unabhängige Sicherheitsprüfung, Rollen- und Offline-Freigaben, Import und Wiederherstellung, vollständige Feldvalidierung, produktiver Export, Signierung, Mehrgeräteabnahme, 72-Stunden-Dauerlauf und die vollständige P-Testreihe. Die folgenden älteren Prüfabschnitte dokumentieren Entwicklungsstände. Für den aktuellen Netzwerkbetrieb gilt PEERS.md.
 
 ## Änderungen in Preview 6

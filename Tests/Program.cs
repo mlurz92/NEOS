@@ -159,6 +159,9 @@ using (var b = Start(1))
     Check(a.Drafts().Count == 0);
     a.Stage(request);
     Check(stores.All(x => x.Tip() == stores[0].Tip()) && c.Call(new(-1)).Data["Termin"].Count == 12);
+    Check(stores[1].Confirmations().Any(x => x.V("Device") == nodes[0].Fingerprint && x.V("Digest") == stores[0].Tip().Hash));
+    Check(!stores[1].Confirm(nodes[0].Fingerprint, new Head(1, "abweichend")));
+    Check(!b.Call(new(-1)).Data.ContainsKey("PeerAck"));
     Reject(() => b.Call(request));
     b.Call(new(1, new() { new("Aufgabe", null, Row.Of("Aufgabe", "Peer B")) }, "write"));
     a.Sync(); c.Sync();
@@ -194,6 +197,7 @@ using (var reopened = new Store(Path.Combine(dir, "node0.db"), deviceKeys[0]))
     using var restored = new Mesh(reopened, nodes, identities[0], "User0", false);
     Check(reopened.Tip().Index == 5 && restored.Drafts().Count == 1 && restored.Call(new(-1)).Data["Termin"].Count == 12);
     Check(!restored.Call(new(-1)).Data.ContainsKey("PeerDraft"));
+    Check(reopened.Confirmations().Count > 0);
     var incompatible = nodes.ToArray();
     incompatible[1] = incompatible[1] with { Role = "Lesen" };
     Reject(() => new Mesh(reopened, incompatible, identities[0], "User0", false));
@@ -231,6 +235,9 @@ try
     for (int j = 0; j < 2; j++) peers[j].Call(new(3, new() { new("Aufgabe", merged, new Row(merged) { ["Beschreibung"] = "Konflikt" + j }) }, "write"));
     peers[0].Sync(); peers[1].Sync();
     Check(peers[0].Blocked && peers[1].Blocked && peers[0].Issues().Count == 1);
+    peers[2].Sync();
+    Check(peers[2].Overview().Any(r => r.V("Zustand") == "Konflikt auf Gegenstelle") || peers[2].Blocked);
+    Check(!scaleStores[0].Confirm(roster[1].Fingerprint, scaleStores[0].Tip()));
     Console.WriteLine("OK: Unabhängige Aufgabenfelder vereinigt, konkurrierende Werte gesichert und gesperrt");
     Console.WriteLine($"OK: 20 TLS-Endpunkte auf einem Host, eine Aufgabe verteilt und gelesen, gleicher Journalstand, {elapsed} ms");
 }

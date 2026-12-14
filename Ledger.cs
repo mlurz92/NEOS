@@ -54,6 +54,7 @@ partial class Store
                 tx.Commit(); peer = true;
             }
             networkId = group;
+            Cmd("CREATE TABLE IF NOT EXISTS PeerAck(Device TEXT PRIMARY KEY, Revision INTEGER NOT NULL, Digest TEXT NOT NULL, Stamp TEXT NOT NULL)").ExecuteNonQuery();
             Cmd("CREATE TABLE IF NOT EXISTS PeerIssue(Hash TEXT PRIMARY KEY,Actor TEXT,Kind TEXT,Payload TEXT)").ExecuteNonQuery();
             Cmd("CREATE TABLE IF NOT EXISTS PeerDraft(id INTEGER PRIMARY KEY AUTOINCREMENT,Stamp TEXT,Payload TEXT)").ExecuteNonQuery();
             var root = Read("SELECT * FROM PeerLog WHERE id=0").Single();
@@ -79,6 +80,20 @@ partial class Store
     public string[] Known() { lock (db) return Read("SELECT Hash FROM PeerLog WHERE id>0 ORDER BY Hash").Select(r => r.V("Hash")).ToArray(); }
     string Root(string[] keys) => Entry.Digest(networkId + string.Join("", keys));
     public Head Tip() { lock (db) { var keys = Known(); return new(keys.Length, Root(keys)); } }
+    public bool Confirm(string device, Head remote)
+    {
+        lock (db)
+        {
+            if (Blocked || remote == null || remote != Tip()) return false;
+            Cmd("INSERT INTO PeerAck VALUES(@p0,@p1,@p2,@p3) ON CONFLICT(Device) DO UPDATE SET Revision=excluded.Revision,Digest=excluded.Digest,Stamp=excluded.Stamp WHERE PeerAck.Digest<>excluded.Digest",
+                device, remote.Index.ToString(), remote.Hash, DateTime.UtcNow.ToString("O")).ExecuteNonQuery();
+            return true;
+        }
+    }
+    public List<Row> Confirmations()
+    {
+        lock (db) return Read("SELECT Device,Revision,Digest,Stamp FROM PeerAck");
+    }
     public Entry CreateEntry(Request q, Node me, X509Certificate2 cert)
     {
         lock (db)
@@ -112,7 +127,7 @@ partial class Store
             foreach (var r in Read("SELECT * FROM PeerLog WHERE id>0 ORDER BY id"))
             {
                 var e = JsonSerializer.Deserialize<Entry>(r.V("Payload")); e.Verify(nodes); Validate(e, seen);
-                if (e.Hash != r.V("Hash") || e.Device != r.V("Source") || e.Sequence != seq.GetValueOrDefault(e.Device) + 1) throw new InvalidDataException("Journal unterbrochen.");
+                if (r.Id != (seen.Count + 1).ToString() || r.V("Sequence") != e.Sequence.ToString() || e.Hash != r.V("Hash") || e.Device != r.V("Source") || e.Sequence != seq.GetValueOrDefault(e.Device) + 1) throw new InvalidDataException("Journal unterbrochen.");
                 seq[e.Device] = e.Sequence; seen.Add(e.Hash);
             }
         }

@@ -36,13 +36,14 @@ partial class Store : IDisposable
         {
             db.Open();
             if (string.IsNullOrWhiteSpace(Cmd("PRAGMA cipher_version").ExecuteScalar()?.ToString())) throw new InvalidOperationException("Verschlüsselungsmodul fehlt.");
-            Cmd("PRAGMA temp_store=MEMORY;PRAGMA secure_delete=ON;PRAGMA synchronous=FULL;PRAGMA trusted_schema=OFF;").ExecuteNonQuery();
+            Cmd("PRAGMA temp_store=MEMORY;PRAGMA secure_delete=ON;PRAGMA synchronous=EXTRA;PRAGMA trusted_schema=OFF;").ExecuteNonQuery();
+            if (Convert.ToInt32(Cmd("PRAGMA synchronous").ExecuteScalar()) != 3 || !new[] { "delete", "wal" }.Contains(Cmd("PRAGMA journal_mode").ExecuteScalar()?.ToString()?.ToLowerInvariant())) throw new InvalidOperationException("Sicherer Journalmodus fehlt.");
             if ((string)Cmd("PRAGMA quick_check").ExecuteScalar() != "ok") throw new InvalidOperationException("Datenbankprüfung fehlgeschlagen.");
             if (Convert.ToInt32(Cmd("PRAGMA user_version").ExecuteScalar()) > 2) throw new Exception("Datenbank ist neuer als die Anwendung.");
             Cmd(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"))).ExecuteNonQuery();
             foreach (var t in Read("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").Select(x => x["name"]))
                 fields[t] = Read($"PRAGMA table_info([{t}])").Select(x => x["name"]).Skip(1).ToArray();
-            fields.Remove("PeerIssue"); fields.Remove("PeerDraft"); if (fields.Remove("PeerLog")) { peer = true; }
+            fields.Remove("PeerAck"); fields.Remove("PeerIssue"); fields.Remove("PeerDraft"); if (fields.Remove("PeerLog")) { peer = true; }
             if (!peer && Read("SELECT * FROM Stamm").Count == 0 && Read("SELECT 1 FROM Protokoll WHERE Tabelle='Stamm' LIMIT 1").Count == 0) Run(new(Revision(), Defaults(), "write"), "System", "Admin");
         }
         catch { db.Dispose(); throw; }

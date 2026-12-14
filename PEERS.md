@@ -1,4 +1,4 @@
-# NEOS 1.1 Preview 7 · Serverloser Testbetrieb
+# NEOS 1.1 Preview 8 · Serverloser Testbetrieb
 
 Nur synthetische Daten auf vertrauenswürdigen PCs im isolierten Testnetz. Die Standardinstallation bleibt im Einzelplatzmodus. Kein separater NEOS-Server, keine Dateifreigabe und kein Internetdienst. Jede laufende Anwendung nimmt auf ihrer eigenen Adresse Verbindungen an. Jeder Rechner enthält den gesamten fachlichen Datenbestand einschließlich der Änderungshistorie. Zugriffs- und Sicherungsprotokolle sowie Schlüssel bleiben gerätespezifisch.
 
@@ -21,7 +21,7 @@ Nur synthetische Daten auf vertrauenswürdigen PCs im isolierten Testnetz. Die S
 4. Die IT erlaubt TCP auf dem eingetragenen Port nur zwischen den Teilnehmeradressen. Keine Portweiterleitung ins Internet. Rollen Admin, Arzt, Planung und Lesen werden pro Gerät und Konto konfiguriert. Alle Teilnehmer sind technisch vertrauenswürdig zu behandeln. Die Rollen begrenzen die Oberfläche, der vollständige Datenbestand liegt auch auf Lesegeräten.
 6. Zum Ausfalltest B schließen und auf A eine neue Aufgabe speichern. A offen lassen. B erneut starten, Abgleich und Aufgabe auf B prüfen. Nach dem Schließen findet keine weitere Kommunikation statt. Ein dauerhaft ausgeschalteter PC kann exklusive Änderungen enthalten.
 
-## Grenzen von Preview 7
+## Grenzen von Preview 8
 
 Neue Testgruppe erforderlich. Die Version führt ein inkompatibles Protokoll ein. Alte Gruppen vollständig sichern, Originalinstallationen unberührt lassen. Keine automatische Übernahme von Vorversionen. Keine alten Ordner, Schlüssel oder Sicherungen in neue Peer-Gruppen kopieren. Der Installer ist für Neuinstallationen vorgesehen. Der Modus local bleibt ein separater Einzelplatz. Die Modi server und client werden abgelehnt.
 
@@ -29,10 +29,14 @@ Die Titelleiste meldet den letzten Abgleich. Unter Einstellungen zeigt Teilnehme
 
 Bei einem Versionswechsel während der Bearbeitung kann eine zurückgewiesene Eingabe als lokaler Entwurf gespeichert werden. Im Reiter Entwürfe mit Rechtsklick vergleichen und erneut speichern. Das ist von bereits bestätigten lokalen Änderungen zu unterscheiden. Neue Datensätze bei veränderter Ausgangsversion und Löschungen werden nicht automatisch wiederholt.
 
-## Protokoll 7
+## Journal 7 und Netzwerkprotokoll 8
 
 Die Geräte verwenden gegenseitige TLS-Zertifikatsprüfung und eine feste Teilnehmerliste. Port 47650 ist der Standard. Adress- oder Rollenwechsel erfordern eine neue Gruppe. Gerätelisten außerhalb der Software vergleichen. Keine selbstständige Aufnahme oder Sperrung im Betrieb. Der private Schlüssel verbleibt im jeweiligen Windows-Profil. Fehlende Sicherheitsfreigaben, ungeprüfte Offline-Fristen und der vollständige lokale Datenzugriff begrenzen diesen Modus auf isolierte Tests. Stammdatenänderungen und Exporte sind im Netz deaktiviert.
 
-Neue Vorgänge enthalten Transaktions-UUID, Ereignis-UUIDs, Ursprung, Sequenz, Kontodaten, UTC-Zeit und die sortierte Menge bekannter Vorgängerhashes. Primärschlüssel für Neuanlagen werden als positive Teilwerte aus Ereignis-UUIDs abgeleitet. Sie sind keine vollständigen UUID-Entitätsschlüssel. Die Signatur umfasst NEOS/v7/ und das UTF-8-JSON des Eintrags ohne Signatur im .NET-Serialisierungsformat. Der Empfänger prüft Ursprung, Signatur, Netzwerk und Abhängigkeiten. Die lokale Datenbanktransaktion umfasst Änderungen, Audit und PeerLog. Bei jedem Abruf übermittelt das Gerät seine bekannten Hashes und erhält höchstens einen fehlenden Originalvorgang in lokaler Empfangsreihenfolge. Der Abgleich startet parallel mit maximal sechs Gegenstellen und anschließend zyklisch sowie nach lokalen Änderungen. Kein Snapshot-Transfer, keine Verdichtung, keine separate dauerhafte ACK-Tabelle. Die Nachrichtengrenze von 4 MiB begrenzt große Historien.
+Neue Vorgänge enthalten Transaktions-UUID, Ereignis-UUIDs, Ursprung, Sequenz, Kontodaten, UTC-Zeit und die sortierte Menge bekannter Vorgängerhashes. Primärschlüssel für Neuanlagen werden als positive Teilwerte aus Ereignis-UUIDs abgeleitet. Sie sind keine vollständigen UUID-Entitätsschlüssel. Die Signatur umfasst NEOS/v7/ und das UTF-8-JSON des Eintrags ohne Signatur im .NET-Serialisierungsformat. Der Empfänger prüft Ursprung, Signatur, Netzwerk und Abhängigkeiten. Die lokale Datenbanktransaktion umfasst Änderungen, Audit und PeerLog. Bei jedem Abruf übermittelt das Gerät seine bekannten Hashes und erhält höchstens einen fehlenden Originalvorgang in lokaler Empfangsreihenfolge. Der Abgleich startet parallel mit maximal sechs Gegenstellen und anschließend zyklisch sowie nach lokalen Änderungen. Kein Snapshot-Transfer, keine Verdichtung, kein Einzelnachweis für jeden Vorgang. Die Nachrichtengrenze von 4 MiB begrenzt große Historien.
 
 Unabhängige Datensätze und die beiden Aufgabenfelder Beschreibung und Bemerkung können zusammengeführt werden. Bei nicht auflösbarer Kollision verbleiben der lokale Stand und die signierte Gegenfassung getrennt. Einstellungen zeigt unter Konflikte die betroffene Tabelle und Herkunft. Die gesamte betroffene Replik sperrt weitere Schreibvorgänge. Unterschiedliche Anzeigen sind möglich. Arbeit abbrechen, alle Kopien sichern, niemals durch Überschreiben vereinigen. Das ist keine vollständige Konfliktauflösung oder garantierte Konvergenz. Eine manuelle fachliche Freigabe konkurrierender Versionen in der Anwendung fehlt.
+
+## Bestätigungsstand
+
+Nur mit Preview 8 in einer neuen Testgruppe verwenden. Der authentifizierte Abruf meldet zusätzlich offene Konflikte. NEOS speichert pro Gegenstelle die letzte übereinstimmende Journalrevision mit SHA-256 und Zeitpunkt der ersten Bestätigung dieser Revision. Eine frühere Bestätigung belegt weder aktuelle Erreichbarkeit noch identische Fachdaten oder ein Backup. Bei lokaler Sperre oder gemeldetem Konflikt wird kein neuer Gleichstand bestätigt. Die lokale Datenbank verlangt beim Start synchronous=EXTRA und DELETE oder WAL. Die Startprüfung des Journals kontrolliert auch die fortlaufenden lokalen Eintragsnummern und gespeicherten Ursprungssequenzen.

@@ -4,7 +4,7 @@ using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 record Node(string Address, int Port, string Fingerprint, string Account, string Role);
-record Packet(string Group, string Op, Head Head = null, Entry Item = null, string[] Known = null);
+record Packet(string Group, string Op, Head Head = null, Entry Item = null, string[] Known = null, bool Conflict = false);
 sealed class Unsent(string reason) : Exception(reason) { }
 sealed class Mesh : IDisposable
 {
@@ -15,10 +15,13 @@ sealed class Mesh : IDisposable
     public IEnumerable<Row> Overview()
     {
         var local = db.Tip();
+        var history = db.Confirmations();
         foreach (var n in members)
         {
             var v = contacts.GetValueOrDefault(n);
-            yield return Row.Of("Adresse Konto Rolle Zustand Kontakt Revision Fingerabdruck", n.Address + ":" + n.Port, n.Account, n.Role, n == me ? "Dieser PC" : v.At != null && v.At != local ? "Erneut abgleichen" : v.Text ?? "Ausstehend", v.Last?.ToString("dd.MM. HH:mm:ss") ?? "–", (n == me ? local : v.At)?.Index.ToString() ?? "–", n.Fingerprint);
+            var ack = history.FirstOrDefault(x => x.V("Device") == n.Fingerprint);
+            var stamp = ack == null ? "–" : "Rev. " + ack.V("Revision") + " · " + DateTimeOffset.Parse(ack.V("Stamp")).ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss");
+            yield return Row.Of("Adresse Konto Rolle Zustand Kontakt Revision Fingerabdruck GleichstandHistorie", n.Address + ":" + n.Port, n.Account, n.Role, n == me ? "Dieser PC" : v.At != null && v.At != local ? "Erneut abgleichen" : v.Text ?? "Ausstehend", v.Last?.ToString("dd.MM. HH:mm:ss") ?? "–", (n == me ? local : v.At)?.Index.ToString() ?? "–", n.Fingerprint, stamp);
         }
     }
     readonly Node[] others;
@@ -49,7 +52,7 @@ sealed class Mesh : IDisposable
         members = nodes;
         db.Enroll(group, me.Fingerprint, initialize);
         db.VerifyChain(nodes);
-        group = Entry.Digest("NEOS-Wire-7/" + group);
+        group = Entry.Digest("NEOS-Wire-8/" + group);
         listener = new(BindAddress(me.Address), me.Port);
     }
     public Task Initial { get; private set; } = Task.CompletedTask;
@@ -119,7 +122,7 @@ sealed class Mesh : IDisposable
         var p = Read(s);
         if (p.Op != "pull" || p.Known == null) return;
         var head = db.Tip();
-        Send(s, new(group, "next", head, db.Missing(p.Known)));
+        Send(s, new(group, "next", head, db.Missing(p.Known), Conflict: Blocked));
         if (!Blocked && p.Known.Length > head.Index) Wake();
     }
     public bool Blocked => db.Blocked;
@@ -146,7 +149,12 @@ sealed class Mesh : IDisposable
                         var p = Read(s); last = DateTime.Now;
                         if (p.Op == "behind") { contacts[node] = ("Gegenstelle zurück", last, null); break; }
                         if (p.Op != "next") throw new InvalidDataException();
-                        if (p.Item == null) { contacts[node] = (p.Head == db.Tip() ? "Gleichstand" : "Gegenstelle zurück", last, p.Head); break; }
+                        if (p.Item == null)
+                        {
+                            bool match = !p.Conflict && db.Confirm(node.Fingerprint, p.Head);
+                            contacts[node] = (p.Conflict ? "Konflikt auf Gegenstelle" : match ? "Gleichstand" : "Abgleich offen", last, match ? p.Head : null);
+                            break;
+                        }
                         db.Receive(p.Item, members);
                     }
                 }

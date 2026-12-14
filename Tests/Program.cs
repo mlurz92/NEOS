@@ -103,3 +103,7 @@ for (int i = 0; i < 20; i++)
 }
 Check(delta * 100 < size && cached.Single(x => x.Id == entry.Id).V("Zeit") == "08:19");
 Console.WriteLine($"1012 Termine, 20 Wiederholungen: volle Antwort {size} B, Median {full.Order().ElementAt(10):F2} ms | Speichern mit Delta {delta} B, Median {ms.Order().ElementAt(10):F2} ms");
+string[] Export(string project) => Run(new(Run(new(-1)).Revision, Action: "export", Project: project, Subjects: new[] { "p1", "t1", "p1" }, Context: "Test"), "Arzt").Ids;
+var projectA = Export("Studie_A");
+Check(projectA.SequenceEqual(Export("Studie_A")) && projectA[0] == projectA[2] && projectA[0] != projectA[1] && projectA[0] != Export("Studie_B")[0]);
+Console.WriteLine("OK: Projekttrennung und stabile Pseudonyme für Personen und Interventionen");

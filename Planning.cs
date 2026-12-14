@@ -15,7 +15,8 @@ partial class MainWindow
         if (role != "Lesen")
         {
             RowMenu(g, "Aufklärung planen", AddConsent);
-            RowMenu(g, "Termin kopieren", r => { var t = new Row(state.Find("Termin", r.Id)) { ["Status"] = "Geplant", ["IstMin"] = "", ["Ergebnis"] = "", ["Erfolg"] = "", ["Komplikationen"] = "", ["FollowUp"] = "" }; if (Write(new Change("Termin", null, t))) Render(); });
+            RowMenu(g, "Termin verschieben …", r => MoveOrCopy(r, false));
+            RowMenu(g, "Termin kopieren …", r => MoveOrCopy(r, true));
             if (!Policy.Limited(role)) RowMenu(g, "Termin löschen", r => { if (Confirm("Termin löschen? Zugeordnete Details verhindern das Löschen.") && Write(new Change("Termin", r, null))) Render(); });
         }
         return g;
@@ -40,7 +41,7 @@ partial class MainWindow
     {
         var areas = Names("Bereich").ToList(); var selected = Selected().ToList();
         areas.AddRange(selected.Select(r => r.V("Bereich")).Except(areas).ToArray());
-        int columns = ClientSize.Width < P(1380) ? 1 : 2; int rows = (areas.Count + columns) / columns; var scroll = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
+        int columns = ClientSize.Width < P(1320) ? 1 : 2; int rows = (areas.Count + columns) / columns; var scroll = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
         var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = columns, RowCount = rows };
         for (int i = 0; i < columns; i++) layout.ColumnStyles.Add(new(SizeType.Percent, 100f / columns));
         for (int i = 0; i < rows; i++) layout.RowStyles.Add(new(SizeType.Percent, 100f / rows));
@@ -58,11 +59,11 @@ partial class MainWindow
     void Seed() { if (Program.Local && Confirm("12 fiktive Termine am gewählten Datum anlegen?") && Write(Demo(day).ToArray())) Render(); }
     void ListPage()
     {
-        if (page == 5) { body.Controls.Add(Card("Aufklärungen   ·   " + Day(day), Consents(false), PickConsent)); return; }
+        if (page == 5) { var c = Consents(false); ConfigureColumns(c); body.Controls.Add(Card("Aufklärungen   ·   " + Day(day), c, PickConsent)); return; }
         var items = Selected(page == 3).Where(x => page != 3 || x.V("Art") == "Intervention").ToList();
         var g = VisitGrid(items, Names("Bereich").FirstOrDefault() ?? "");
         body.Controls.Add(Card((page == 3 ? "Interventionen   ·   alle Termine" : week ? "Patientenwoche   ·   KW " + ISOWeek.GetWeekOfYear(day) : "Tagesplanung   ·   " + Day(day)) + "    /    " + items.Count, g, () => New(g)));
-        if (page == 3) InterventionFooter(items);
+        ConfigureColumns(g); if (page == 3) InterventionFooter(items);
         if (!Policy.Limited(role)) Tool("Details", () => { if (Current(g) is Row r && r.Id != "") Details(r); else Status("Termin auswählen."); });
         Status(string.Join("     •     ", items.GroupBy(x => x.V("Status")).Select(x => x.Key + "  " + x.Count())));
     }

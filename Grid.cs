@@ -1,7 +1,7 @@
 partial class MainWindow
 {
     const string Basic = "Zeit Patient Station Status ITN Untersuchung Personal";
-    const string Full = "Datum Zeit Patient Geburt Fallnummer Station Bereich Status Aufklärung ITN Untersuchung Personal Minuten IstMin Art Dringlichkeit Diagnose Indikation Anästhesie Materialbedarf Bemerkung Erfolg Komplikationen Ergebnis FollowUp PID Geschlecht Alter";
+    const string Full = "Datum Zeit Patient Geburt Station Status Untersuchung Bereich Personal ITN Minuten Aufklärung Fallnummer IstMin Art Dringlichkeit Diagnose Indikation Anästhesie Materialbedarf Bemerkung Erfolg Komplikationen Ergebnis FollowUp PID Geschlecht Alter";
     const string Consent = "Datum Zeit Patient Station Untersuchung Bereich Arzt Status Bemerkung";
     const string Devices = "Produkt Hersteller Kategorie Modell Durchmesser Länge Innen Außen Größe Anzahl REF LOT UDI Beschichtung Material Generation Implantiert Verwendung Bemerkung";
     static string[] PatientFields = "Patient Geburt Geschlecht PID Notiz".Split();
@@ -53,7 +53,12 @@ partial class MainWindow
                 if (k == "Zeit" && r.V("Konflikt") != "") { cell.Style.BackColor = C("ffc6bd"); cell.ToolTipText = r.V("Konflikt"); }
             }
         }
-        foreach (var r in rows) Append(r);
+        var entries = rows.ToList();
+        if (entries.Count > 0)
+        {
+            g.SuspendLayout();
+            try { foreach (var r in entries) Append(r); } finally { g.ResumeLayout(); }
+        }
         if (fresh != null && writable) Append(fresh()); busy = false;
         g.Enter += (s, e) => active = g;
         g.CellMouseDown += (s, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0 && e.ColumnIndex >= 0) g.CurrentCell = g[e.ColumnIndex, e.RowIndex]; };
@@ -118,6 +123,7 @@ partial class MainWindow
         };
         g.KeyDown += (s, e) =>
         {
+            if (page is 6 or 7 && e.Control && e.KeyCode == Keys.V && !g.IsCurrentCellInEditMode) { e.SuppressKeyPress = true; Status("Für mehrere Zellen „Bereich einfügen“ verwenden."); return; }
             if (e.Control && e.KeyCode == Keys.V && g.CurrentCell != null && !g.IsCurrentCellInEditMode)
             {
                 e.SuppressKeyPress = true; int y = g.CurrentCell.RowIndex; foreach (var row in Clipboard.GetText().TrimEnd('\r', '\n').Split('\n')) { int x = g.CurrentCell.ColumnIndex; if (y >= g.RowCount) break; foreach (var v in row.TrimEnd('\r').Split('\t')) { if (x >= g.ColumnCount) break; var c = g[x++, y]; if (!c.ReadOnly) c.Value = v; } y++; }

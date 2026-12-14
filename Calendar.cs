@@ -82,7 +82,7 @@ partial class MainWindow
         }
         if (role != "Lesen")
         {
-            Tool(duty ? "Vormonat kopieren" : "Vorwoche kopieren", () => Copy(duty ? start.AddMonths(-1) : start.AddDays(-7)));
+            MatrixClipboard(g, type); Tool(duty ? "Vormonat kopieren" : "Vorwoche kopieren", () => Copy(duty ? start.AddMonths(-1) : start.AddDays(-7)));
             if (!duty) Tool("Woche wählen …", () => { using var f = Dialog("Quellwoche auswählen"); var cal = new MonthCalendar(); f.ClientSize = cal.Size; f.Controls.Add(cal); cal.DateSelected += (s, e) => { f.Close(); Copy(e.Start.AddDays(-((int)e.Start.DayOfWeek + 6) % 7)); }; f.ShowDialog(this); });
         }
         if (!duty && role != "Lesen") Tool("Wochenmuster ▾", () => Templates(g, start));

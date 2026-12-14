@@ -1,25 +1,42 @@
-# Testprotokoll · 1.0 Preview 1 · 14.12.2026
+# NEOS 1.1 Preview 1 · Prüfstand vom 14.12.2026
 
-Ausschließlich synthetische Testfälle. Kein produktiver Einsatz.
+**Nur fiktive Daten. Die Freigabe zur Patientenversorgung steht aus.** Der technische Prüflauf ist kein Nachweis der Eignung für das Kliniknetz. Es existiert keine allgemeine Fehlerfreiheitsgarantie.
 
-| Prüfung | Ergebnis |
-| --- | --- |
-| Release-Publish für win-x64 auf Linux | Erfolgreich kompiliert, .NET-Laufzeit im Paket |
-| SQLite unter Linux, dotnet run --project Tests | Bestanden mit zwölf fiktiven Fällen. Anlage verknüpfter Daten, Alter vor/nach Geburtstag, kombinierte Filter, Ablehnung veralteter Revision und unzulässiger Rollen, Rollback bei Fremdschlüsselfehler, Backup und Wiederöffnung, JSON-Rundlauf und Identitätsänderung. |
-| Export | XLSX-Testdatei mit openpyxl geöffnet. Sonderzeichen und als Text gespeicherte Formel geprüft. CSV-Test für führendes Gleichheitszeichen bestanden. |
-| Windows-Start und Oberfläche | Im lokalen Linux-Build nicht ausgeführt. Windows-Workflow mit --smoke vorhanden. Erst durch erfolgreichen Lauf nachgewiesen. |
-| Netzwerk, Windows-Anmeldung und gleichzeitige Clients | Nicht praktisch getestet. |
-| Druck/PDF, DPI, Windows 10/11, restriktive IT-Umgebung, Leistung und Langzeitstabilität | Nicht abgenommen. |
+## Reproduzierbare Prüfungen
 
-## Offene Anforderungen
+- Das Projekt Tests prüft Datenbeziehungen, Pflichtfelder, Datum und Zeit, Alter, Filter, serverseitige Rollen, geschützte Verknüpfungen, Fremdschlüssel, Rückabwicklung, JSON, CSV-Formelschutz, falschen Schlüssel, Sicherung und Wiederöffnung. Es prüft getrennte und stabile Projektpseudonyme sowie Überschneidungen über Mitternacht einschließlich Team und Absagen.
+- Acht parallele Schreibversuche mit derselben Revision innerhalb eines Prozesses ergeben einen erfolgreichen Commit und sieben Konflikte. Das bildet keine acht Windows-Arbeitsplätze ab.
+- Die Windows-Prüfung öffnet elf Module in einer leeren lokalen Kopie, prüft die initialen Stammdaten, die Historie und Ergebniszahlen und schreibt in Wochenplan, Dienstplan und eine neue Patientenzeile. Ein separater Prozess liest den Bestand wieder ein und sichert ihn. Nur die unveränderte ZIP vor diesen Eingaben wird veröffentlicht.
+- Der Release-Workflow erzeugt Tests-Windows.txt mit dem tatsächlichen Ergebnis. SHA256SUMS.txt deckt beide ZIP-Dateien und die zwei Prüftexte ab. Vergleich nach Download. Keine Authenticode-Signatur.
+- Orientierungswert unter Linux mit synthetischen Datensätzen. Bei 1.012 Terminen und 20 Wiederholungen umfasste ein vollständiger serialisierter Abruf rund 802 kB gegenüber rund 0,5 kB für eine gespeicherte Terminänderung. Datenbank- und Serialisierungszeiten schließen Darstellung, Netzwerk und Domänenanmeldung aus. Das Testprogramm misst jeden Lauf neu.
 
-- Keine klinische Freigabe, keine Code-Signatur, keine integrierte Verschlüsselung der Datenbank oder der Exporte, kein manipulationssicheres externes Audit, keine automatischen Aufbewahrungsfristen. Keine fein granulare Forschungsrolle ohne Identitätszugriff. Die gebündelte Laufzeit vor produktiver Nutzung auf einen freigegebenen, unterstützten Patchstand aktualisieren.
-- Mehrbenutzerbetrieb ist eine experimentelle Serverimplementierung. Keine Offline-Warteschlange, kein Konfliktvergleich einzelner Zellen. Globaler Konfliktschutz kann voneinander unabhängige Änderungen abweisen. Änderungen und Filter können die UI während der Datenübertragung blockieren. Kein Lasttest, kein automatisches Wiederanlaufen des Servers.
-- Tabellen aktualisieren Sortierung, abhängige Ansichten und einige Farben beim erneuten Laden. Keine vollständige Excel-Kompatibilität, kein Undo oder Drag-and-drop. Mehrzelliges Einfügen ist nicht atomar. Bei leerem Namen können unvollständige Fälle entstehen. Keine automatische Zusammenführung von Dubletten. Kein eigener Editor für unzugeordnete Fälle.
-- Wochenplan hat eine gemeinsame Vorlage, keine versionierten Vorlagensätze oder regelbasierten Wiederholungen. Keine automatische Dienstübernahme, keine vollumfängliche Abwesenheitsprüfung, keine wiederkehrenden Aufgabenerinnerungen. Dienstzeiten sind nicht als Intervalle validiert.
-- Konfigurierbare Zusatzwerte sind Textfelder. Produkte und Personal werden als Namenswerte übernommen. Keine typisierten indikationsspezifischen Formulare oder automatische Produktvariantenübernahme. Keine vollständige grafische Abfragebaum- oder Berichtserstellung. Diagramme als Balkenverteilung. Keine Hintergrundabfragen und keine direkte PDF-Erzeugung ohne Windows-Drucker. Wiederherstellung erfolgt manuell. 
-- Grafische Übereinstimmung mit den Vorlagen ist noch nicht visuell auf Windows geprüft.
+## Abgleich nach Kapiteln
 
-## Nächste Abnahme
+„Teilweise“ schließt alle noch nicht einzeln abgenommenen Unterpunkte des jeweiligen Kapitels ein. Die Tabelle ist eine technische Arbeitsliste, keine Abnahmebescheinigung.
 
-In einer frischen Kopie je Windows-Zielsystem mit Standardbenutzer starten. Die elf Module bei 100, 125 und 150 Prozent öffnen. Testfälle anlegen, neu starten, Aufklärung verknüpfen, mehrere Geräte erfassen, Fallzuordnung und Wochenkopie prüfen. Zwei Testkonten mit derselben Revision gleichzeitig speichern lassen, Verbindung während des Speicherns unterbrechen, Neuabgleich prüfen. Backup getrennt wiederherstellen und mit der Quelle vergleichen. Nur mit fiktiven Daten.
+| Kapitel | Nachweis in dieser Version | Restarbeit und Abnahme |
+|---|---|---|
+| 1–2 | Native x64-ZIP mit Laufzeit und direkter EXE | Freigegebene Windows-10/11-Images, App-Control, Rechte und Signatur prüfen |
+| 3–4 | Originalgrafiken, dynamische Kopfzeile, elf Module, Datum und Filter | Teilweise. DPI, kleine Fenster, Kontrast, Barrierefreiheit und echte Mehrmonitor-Arbeitsplätze prüfen |
+| 5–6 | Konfigurierbare Bereiche, gemeinsame Terminbasis, Kopieren und Verschieben, Konflikterkennung | Teilweise. Namensgleichheit, Ausnahmen und Schichten über mehrere Dienste erproben. Bei Änderungen gegebenenfalls neu laden |
+| 7–9 | Direkteingabe, Tabellenauswahl, Farben, Spaltenauswahl, Blockübernahme für Pläne | Teilweise. Kein vollständiges Undo, kein Drag-and-drop, keine persistente Spaltenkonfiguration. Mehrfache Zelländerungen außerhalb der Pläne sind einzeln gespeichert |
+| 10 | Tag, Woche, Monat, KW und sächsische Feiertage | Teilweise. Kalender fasst lange Tageslisten zusammen. Doppelklick führt zur Tagesliste |
+| 11–12 | Interventionen, Teamrollen, Devices, Zusatzwerte | Teilweise. Zusatzwerte ohne vollständige Typ- und Einheitenprüfung, keine validierte UDI-Erkennung, keine vollständigen indikationsbezogenen Formulare |
+| 13–14 | Patienten, Fälle, Historie, fest verknüpfte Aufklärung | Teilweise. Kein KIS-Abgleich, keine geprüfte Zusammenführung oder Korrektur von Identitäten. Unvollständige Einträge möglich. Ein Gespräch je Termin |
+| 15 | Wochenarchiv, Zeilenfarben, Kopieren, benannte Inhaltsmuster | Teilweise. Keine vollständig versionierte Strukturvorlage je Woche mit Symbolen und Standardregeln. Keine automatische Dienstübernahme |
+| 16–17 | Monatsdienstmatrix, Duplikatwarnung, Zählung, Aufgaben und begrenzte Serien | Teilweise. Keine vollständige Dienstzeit- oder Qualifikationsprüfung, keine fortlaufende Serienregel oder automatische Eskalation |
+| 18 | Abfragen, Kennzahlen, Diagramme, gespeicherte Filter, projektspezifische Pseudonyme | Teilweise. Keine vollständige verschachtelte Abfragesprache, kein umfassender Berichtsgenerator, keine formal validierte Forschungsdatenextraktion |
+| 19–20 | Stammdaten, SQLCipher, Schema und Fremdschlüssel | Teilweise. Keine automatische Migration von Klartextbeständen. Einige Katalogwerte als Text. Keine gesicherte historische Katalogversionierung |
+| 21–22 | Testserver, Windows-Identität, Rollengrenzen und Revisionsschutz | Nicht im Domänennetz abgenommen. Keine rollenreine Forschungssicht oder stationsgebundene Zugriffsprüfung. Globaler Konfliktschutz kann unabhängige Änderungen ablehnen |
+| 23–24 | Änderungs- und Abrufprotokoll, SQL-Trigger, verschlüsselte Datenbank, DPAPI, RSA-Wiederherstellung | Kein extern unveränderlicher Audit-Speicher. Abrufe protokollieren einen Datenstand, keine einzelne Bildschirmansicht. Exportanfrage protokolliert, kein Beweis der Dateizustellung. Lösch- und Aufbewahrungskonzept offen |
+| 25–26 | Geprüfte verschlüsselte Sicherungsdateien, CSV, XLSX, Druckvorschau und PDF über Drucker | Bewährungsprobe mit getrennten Konten und vollständigem Ausfall offen. Keine selbstständige externe Replikation. Druck und Seitenumbrüche nicht visuell abgenommen, sehr lange Texte können abgeschnitten werden |
+| 27–28 | Änderungsantworten statt vollständigem Neuabruf beim Schreiben, Hintergrundprüfung, gesperrte Paketversionen | Teilweise. Schreibaufrufe und große Abfragen können blockieren. Keine Vollvirtualisierung oder Abbruchfunktion. Kein Langzeittest |
+| 29–32 | Quellcode, Tests, Windows-Paket, Dokumentation und Prüfsummen | Teilweise. Klinische und organisatorische Abnahme offen |
+
+## Vor Einsatz mit Echtdaten
+
+1. Klinikleitung und Fachbereich legen Zweck, Ausschlüsse und die führende Datenquelle fest. Die Software liefert keine Therapieentscheidung. Rechtsstatus und regulatorische Einordnung mit den zuständigen Stellen prüfen.
+2. Datenschutz und Informationssicherheit prüfen Datenflüsse, Rechtsgrundlage, Erforderlichkeit einer Datenschutz-Folgenabschätzung, Rollen, minimale Datenansicht, Exportziele, Protokollaufbewahrung und Löschung. Keine öffentlichen Testdaten mit Patientenbezug.
+3. IT prüft Quellstand und native Abhängigkeiten, Signatur, Benutzerprofile, Berechtigungen, Domäne, SPN, Firewall, Serverüberwachung, Netzwerkabbruch, Sperren, getrennte Backups, Schlüsselverlust und eine vollständige Rücksicherung auf einem Ersatzsystem.
+4. Fachanwender testen mit synthetischen Fällen Namensgleichheit, Korrekturen, Absagen, Zeitwechsel, parallele Änderungen, Materialzuordnung, Ausdruck und Wiederaufnahme nach Ausfall. Fehlzuordnung, lautloser Datenverlust und unzulässiger Zugriff sind Sperrgründe.
+5. Ergebnisse einschließlich Abweichungen, Verantwortlichen, Version und Prüfsummen dokumentieren. Freigabe erst nach lokaler Bewertung und dokumentierter Entscheidung der zuständigen Stellen.

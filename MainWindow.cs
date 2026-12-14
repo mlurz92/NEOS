@@ -33,7 +33,7 @@ partial class MainWindow : Form
     readonly System.Windows.Forms.Timer timer = new() { Interval = 12000 };
     Image Art(string key) => Image.FromFile("Assets/" + key + ".png");
     Font F(float size, bool bold = false) => new("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular);
-    Label LabelOf(string text, int x, int y, int w, int h, Color color, float size = 10, bool bold = false) => new() { Text = text, Left = P(x), Top = P(y), Width = P(w), Height = P(h), BackColor = Color.Transparent, ForeColor = color, TextAlign = ContentAlignment.MiddleLeft, Font = F(size, bold) };
+    Label LabelOf(string text, int x, int y, int w, int h, Color color, float size = 10, bool bold = false) => new() { Text = text, Left = P(x), Top = P(y), Width = P(w), Height = P(h), BackColor = Color.Transparent, ForeColor = color, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Font = F(size, bold) };
     Button ButtonOf(string text, Action click, bool primary = false)
     {
         var b = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new(P(36), P(30)), Padding = new(P(6), 0, P(6), 0), BackColor = primary ? blue : pale, ForeColor = primary ? Color.White : ink, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Margin = new(P(2)), Font = F(9, true) };
@@ -50,7 +50,7 @@ partial class MainWindow : Form
         brand.Controls.Add(LabelOf("Neuroradiologisches Organisations-\nund Ressourcen-System", 171, 5, 329, 46, navy, 12, true));
         brand.Controls.Add(LabelOf("Klinik für Neuroradiologie   |   Klinikum St. Georg Leipzig", 171, 49, 332, 24, ink, 8.7f));
         top.Controls.Add(brand);
-        var profile = LabelOf($"{DateTime.Today:dddd, dd. MMMM yyyy}  \n{Program.User}    ·    {(Program.Local ? "Lokal" : "Kliniknetz")}    ", 0, 0, 350, 82, Color.White, 10, true); profile.Dock = DockStyle.Right; profile.TextAlign = ContentAlignment.MiddleRight; top.Controls.Add(profile);
+        var profile = LabelOf($"{DateTime.Today:dddd, dd. MMMM yyyy}  \n{Program.User}    ·    {(Program.Local ? "Lokal" : "Kliniknetz")}    ", 0, 0, 350, 82, Color.White, 10, true); profile.Dock = DockStyle.Right; profile.BackColor = Color.FromArgb(78, 2, 47, 83); profile.TextAlign = ContentAlignment.MiddleRight; top.Controls.Add(profile);
         var side = new Panel { Dock = DockStyle.Left, Width = P(197), AutoScroll = true, BackColor = navy };
         for (int i = 0; i < 11; i++)
         {
@@ -63,6 +63,11 @@ partial class MainWindow : Form
         surface.Padding = new(P(12), P(9), P(12), 0); bar.Padding = new(P(5)); foot.Height = P(29); body.Padding = new(0, P(10), 0, 0);
         surface.Controls.AddRange(new Control[] { body, bar, foot }); Controls.AddRange(new Control[] { surface, side, top });
         Reload(); Go(0);
+        KeyPreview = true; KeyDown += (s, e) =>
+        {
+            if (e.KeyCode == Keys.F5) { e.SuppressKeyPress = true; if (active?.EndEdit() != false) { Reload(); Render(); } }
+            if (e.Control && e.KeyCode == Keys.F && search != null && !search.IsDisposed) { e.SuppressKeyPress = true; search.Focus(); search.SelectAll(); }
+        };
         timer.Tick += async (s, e) =>
         {
             if (Program.Local || !CanPoll()) return;

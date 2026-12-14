@@ -2,6 +2,7 @@ global using System.Globalization;
 global using System.Text.Json;
 global using System.Text;
 using Microsoft.Data.Sqlite;
+using System.Security.Cryptography;
 class Row : Dictionary<string, string>
 {
     public string V(string key) => this.GetValueOrDefault(key, "");
@@ -18,7 +19,7 @@ class State : Dictionary<string, List<Row>>
     public Row Find(string table, string id) => this[table].FirstOrDefault(r => r.Id == id) ?? new();
 }
 record Change(string Table, Row Before, Row After);
-record Request(long Revision, List<Change> Changes = null, string Action = "read", string Epoch = "");
+record Request(long Revision, List<Change> Changes = null, string Action = "read", string Epoch = "", string Project = "", string[] Subjects = null, string Context = "");
 record Delta(string Table, string Id, Row Value);
 record Reply(long Revision = -1, State Data = null, string Role = "", string Error = "", string[] Ids = null, List<Delta> Updates = null, string Epoch = "");
 class Store : IDisposable
@@ -122,7 +123,27 @@ class Store : IDisposable
                     Audit(user, t, id, JsonSerializer.Serialize(previous), JsonSerializer.Serialize(saved));
                 }
             }
-            else if (q.Action == "export") { if (q.Revision != rev) throw new InvalidOperationException("Stand geändert. Neu laden."); if (role is "Lesen" or "Planung") throw new Exception("Export gesperrt."); Audit(user, "Export", "", "", "Ausgabe angefordert"); }
+            else if (q.Action == "export")
+            {
+                if (q.Revision != rev) throw new InvalidOperationException("Stand geändert. Neu laden.");
+                if (Policy.Limited(role)) throw new InvalidOperationException("Export gesperrt.");
+                if (q.Context.Length > 2048 || q.Project.Length > 64 || q.Project.Any(c => !(char.IsLetterOrDigit(c) || c is '-' or '_'))) throw new InvalidOperationException("Projektcode oder Abfrage prüfen.");
+                if (q.Subjects != null)
+                {
+                    if (q.Project.Length == 0 || q.Subjects.Length > 100000) throw new InvalidOperationException("Projektcode fehlt oder zu viele Zeilen.");
+                    var key = HMACSHA256.HashData(Encoding.UTF8.GetBytes(password), Encoding.UTF8.GetBytes("NEOS/v2/project/" + q.Project));
+                    try
+                    {
+                        foreach (string item in q.Subjects)
+                        {
+                            if (item.Length < 2 || item[0] is not ('p' or 't') || !long.TryParse(item.AsSpan(1), out var n) || n <= 0) throw new InvalidOperationException("Kennung fehlerhaft.");
+                            ids.Add(Convert.ToHexString(HMACSHA256.HashData(key, Encoding.ASCII.GetBytes(item)))[..24]);
+                        }
+                    }
+                    finally { CryptographicOperations.ZeroMemory(key); }
+                }
+                Audit(user, "Export", q.Project, "", JsonSerializer.Serialize(new { Anfrage = q.Context, AnzahlKennungen = ids.Count, Stand = rev }));
+            }
             long next = Revision(); State data = null;
             if (q.Action == "read" && next != q.Revision)
             {

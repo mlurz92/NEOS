@@ -1,0 +1,92 @@
+name: Publish NEOS 1.1 preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/releases/v1.1.0-preview.1.md'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: neos-preview-1-1
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Locked build and automated tests
+        run: |
+          dotnet restore Tests/Tests.csproj --locked-mode
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet restore NEOS.csproj --locked-mode
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet run --no-restore -c Release --project Tests | Tee-Object -FilePath Tests-Windows.txt
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet publish NEOS.csproj --no-restore -c Release -o out
+          if ($LASTEXITCODE) { exit 1 }
+          if (Test-Path out/Data) { throw 'Unexpected data directory' }
+          Compress-Archive -Path out/* -DestinationPath NEOS_Portable_1.1.0-preview.1_win-x64.zip
+          git archive --format zip -o NEOS_Source_1.1.0-preview.1.zip HEAD
+      - name: Verify the exact extracted ZIP
+        timeout-minutes: 3
+        run: |
+          Expand-Archive NEOS_Portable_1.1.0-preview.1_win-x64.zip -DestinationPath check
+          $p = Start-Process ./check/NEOS.exe -ArgumentList '--smoke' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path ./check/smoke.ok)) {
+            Get-Content check/smoke-failure.txt,check/NEOS.log -ErrorAction SilentlyContinue
+            exit 1
+          }
+          Get-Content check/smoke.ok | Tee-Object -Append -FilePath Tests-Windows.txt
+          $p = Start-Process ./check/NEOS.exe -ArgumentList '--verify-restart' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path ./check/restart.ok)) {
+            Get-Content check/smoke-failure.txt,check/NEOS.log -ErrorAction SilentlyContinue
+            exit 1
+          }
+          Get-Content check/restart.ok | Tee-Object -Append -FilePath Tests-Windows.txt
+          Get-ChildItem NEOS_*.zip,Tests-Windows.txt,TESTSTATUS.md | Get-FileHash -Algorithm SHA256 | ForEach-Object { $_.Hash.ToLowerInvariant() + '  ' + (Split-Path -Leaf $_.Path) } | Set-Content -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            NEOS_*.zip
+            SHA256SUMS.txt
+            Tests-Windows.txt
+            TESTSTATUS.md
+            .github/releases/v1.1.0-preview.1.md
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Screenshots
+          path: check/Modul*.png
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+      - name: Publish and verify the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          tag=v1.1.0-preview.1
+          gh release create "$tag" NEOS_*.zip SHA256SUMS.txt Tests-Windows.txt TESTSTATUS.md --target "$GITHUB_SHA" --prerelease --title "NEOS 1.1 Preview 1 · Windows x64 · Nur Testdaten" --notes-file .github/releases/v1.1.0-preview.1.md
+          gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,assets:[.assets[].name]}'
+          gh release download "$tag" --dir verify
+          cd verify
+          sha256sum -c ../SHA256SUMS.txt
